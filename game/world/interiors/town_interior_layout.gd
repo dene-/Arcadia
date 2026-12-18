@@ -114,9 +114,9 @@ const PROPS: Dictionary = {
 	"wall_shield": [RegionArt.TOWN, Rect2i(80, 200, 8, 8), Rect2()],
 }
 
-## Towns II rugs, one 24 px crop per colour; drawn under actors and furniture.
-const RUG_REGIONS: Array[Rect2i] = [Rect2i(120, 0, 24, 24), Rect2i(120, 24, 24, 24),
-	Rect2i(120, 48, 24, 24), Rect2i(120, 72, 24, 24), Rect2i(120, 96, 24, 24)]
+## Woven rugs in homesteads.png, using the same footprint as Towns II.
+const RUG_REGIONS: Array[Rect2i] = [Rect2i(0, 80, 24, 24), Rect2i(24, 80, 24, 24),
+	Rect2i(48, 80, 24, 24), Rect2i(72, 80, 24, 24), Rect2i(96, 80, 24, 24)]
 ## Wall pictures of one width are interchangeable; a room's seed picks among them.
 const WALL_PICTURES: Array[Array] = [["frame_bright", "frame_night", "frame_sea"],
 	["portrait_b", "portrait_c", "frame_small"]]
@@ -127,7 +127,9 @@ const CLEARANCE: float = 5.25
 ## Rooms by HOMES job or PUBLIC_BUILDINGS id. `floors` paint in order over the whole floor; a
 ## partition runs along row/column `at` from `from` to `to` (cells), with an optional doorway at
 ## `gap`. Beds, meals and works are listed in household order (the founder, then elders first);
-## public rooms name their `seats` and `spots` instead.
+## public rooms name their `seats` and `spots` instead. Back-wall hangings and windows
+## are centred at their given x coordinate in pixels, measured from the room origin.
+## Public seats also place the stools so every seat has one centred beneath its occupant.
 const BUILDINGS: Dictionary = {
 	"alchemist": {
 		"floor": Rect2i(-5, -4, 11, 7), "wall": "plank", "door_x": -16.0,
@@ -141,9 +143,9 @@ const BUILDINGS: Dictionary = {
 			["iron_stove", Vector2(44, 4)], ["stool", Vector2(36, 10)], ["plant", Vector2(-36, 24)],
 			["bucket", Vector2(44, 22)], ["crate", Vector2(0, 24)], ["milk_can", Vector2(-36, 4)],
 			["bread", Vector2(-4, -4)]],
-		"rugs": [[1, Vector2(16, 20)], [3, Vector2(-8, 12)]],
-		"decor": [["frame_small", Vector2(28, -36)], ["portrait_b", Vector2(-28, -36)]],
-		"windows": [[-16, 0], [40, 0]],
+		"rugs": [[1, Vector2(18, 20)], [3, Vector2(-18, 8)]],
+		"decor": [["herbs", -27], ["bottles", -2], ["portrait_c", 15]],
+		"windows": [[32, 1]],
 		"beds": [Vector2(24, -16)],
 		"meals": [Vector2(16, 0)],
 		"works": [Vector2(-24, 8)],
@@ -160,8 +162,8 @@ const BUILDINGS: Dictionary = {
 			["plant", Vector2(-12, 24)], ["footstool", Vector2(-20, 26)],
 			["shelf_jars", Vector2(-4, 16)]],
 		"rugs": [[3, Vector2(-32, 20)], [0, Vector2(16, 12)]],
-		"decor": [["portrait", Vector2(-20, -36)], ["frame_sea", Vector2(16, -36)]],
-		"windows": [[0, 1], [-32, 1]],
+		"decor": [["bottles", 13], ["frame_small", -4], ["portrait_b", 33]],
+		"windows": [[-24, 2]],
 		"beds": [Vector2(-24, -16)],
 		"meals": [Vector2(-32, 0)],
 		"works": [Vector2(24, -16)],
@@ -177,8 +179,8 @@ const BUILDINGS: Dictionary = {
 			["bed", Vector2(24, -24)], ["bed", Vector2(48, -24)], ["bed", Vector2(48, 8)],
 			["chest", Vector2(32, 32)], ["plant_small", Vector2(52, 28)]],
 		"rugs": [[1, Vector2(-20, 12)], [0, Vector2(36, -4)]],
-		"decor": [["frame_bright", Vector2(-28, -44)], ["portrait_b", Vector2(36, -44)]],
-		"windows": [[-40, 2], [8, 3]],
+		"decor": [["bolts", -8], ["portrait_b", 45]],
+		"windows": [[-34, 4], [24, 1]],
 		"beds": [Vector2(24, -24), Vector2(48, 8), Vector2(48, -24)],
 		"meals": [Vector2(-32, 16), Vector2(-8, 16), Vector2(-24, -8)],
 		"works": [Vector2(-32, -24), Vector2(-8, -24), Vector2(-16, -8)],
@@ -196,10 +198,9 @@ const BUILDINGS: Dictionary = {
 			["crate", Vector2(52, -28)], ["table", Vector2(24, 16)], ["table", Vector2(40, 16)],
 			["iron_stove", Vector2(12, 40)], ["stool", Vector2(20, 38)], ["cupboard", Vector2(64, 40)],
 			["plant_small", Vector2(36, 38)], ["anvil_block", Vector2(-20, 24)]],
-		"rugs": [[4, Vector2(32, 20)], [2, Vector2(40, -8)]],
-		"decor": [["frame_night", Vector2(40, -44)], ["portrait_c", Vector2(-16, -44)],
-			["wall_rack", Vector2(-28, -44)], ["wall_shield", Vector2(56, -44)]],
-		"windows": [[-56, 0], [16, 1], [56, 1]],
+		"rugs": [[4, Vector2(32, 20), "runner"], [2, Vector2(40, -6), "runner"]],
+		"decor": [["wall_rack", -19], ["frame_night", 36], ["wall_shield", -2]],
+		"windows": [[14, 0], [58, 0]],
 		"beds": [Vector2(16, -24), Vector2(40, -24), Vector2(64, -24), Vector2(64, 16)],
 		"meals": [Vector2(24, 0), Vector2(48, 0), Vector2(24, 32), Vector2(48, 32)],
 		"works": [Vector2(-32, 0), Vector2(-48, 24)],
@@ -218,13 +219,10 @@ const BUILDINGS: Dictionary = {
 			["table_cloth", Vector2(16, 24)], ["plant_red", Vector2(28, -28)],
 			["crate", Vector2(-68, 48)], ["bed", Vector2(56, -24)], ["crate", Vector2(68, -28)],
 			["table", Vector2(56, 24)], ["side_cabinet_r", Vector2(69, 8)], ["chest", Vector2(56, 48)],
-			["washstand", Vector2(44, 46)], ["seat", Vector2(-64, 23)], ["stool", Vector2(-48, 7)],
-			["stool", Vector2(-24, 7)], ["seat", Vector2(-48, 39)], ["stool", Vector2(-24, 39)],
-			["stool", Vector2(0, 7)], ["stool", Vector2(24, 39)]],
+			["washstand", Vector2(44, 46)]],
 		"rugs": [[3, Vector2(-40, 28)], [1, Vector2(8, 28)], [0, Vector2(56, 28)]],
-		"decor": [["frame_bright", Vector2(-20, -44)], ["portrait", Vector2(16, -44)],
-			["frame_small", Vector2(56, -44)], ["wall_shield", Vector2(-56, -44)]],
-		"windows": [[-48, 0], [0, 0], [48, 0]],
+		"decor": [["herbs", -18], ["mugs", 28]],
+		"windows": [[6, 1], [56, 0]],
 		"beds": [Vector2(56, -24)],
 		"meals": [Vector2(56, 8)],
 		"works": [Vector2(-40, -24)],
@@ -244,8 +242,8 @@ const BUILDINGS: Dictionary = {
 			["crate", Vector2(-48, 40)], ["chest", Vector2(-4, 40)], ["iron_stove", Vector2(-52, 24)],
 			["stool", Vector2(-44, 20)], ["bucket", Vector2(20, 38)], ["flour", Vector2(-52, -4)]],
 		"rugs": [[2, Vector2(16, -20)], [0, Vector2(40, 36)]],
-		"decor": [["frame_sea", Vector2(-28, -44)], ["portrait_b", Vector2(16, -44)]],
-		"windows": [[-48, 0], [32, 0]],
+		"decor": [["wall_rack", -10], ["portrait_b", 11]],
+		"windows": [[-40, 3], [36, 1]],
 		"beds": [Vector2(-40, -24), Vector2(-16, -24), Vector2(40, -24)],
 		"meals": [Vector2(0, -16), Vector2(24, -16), Vector2(48, -16)],
 		"works": [Vector2(8, 16), Vector2(-24, -16), Vector2(40, 16)],
@@ -261,9 +259,9 @@ const BUILDINGS: Dictionary = {
 			["water_barrel", Vector2(44, -24)], ["table", Vector2(40, 0)],
 			["iron_stove", Vector2(8, 28)], ["stool", Vector2(4, 20)],
 			["side_shelf_r_low", Vector2(45, 32)], ["bucket", Vector2(36, -18)]],
-		"rugs": [[1, Vector2(40, 4)], [2, Vector2(-20, 0)]],
-		"decor": [["frame_small", Vector2(-24, -36)], ["portrait_c", Vector2(24, -36)]],
-		"windows": [[-40, 1], [0, 2]],
+		"rugs": [[1, Vector2(40, 4)], [2, Vector2(-24, 0)]],
+		"decor": [["silks", 30], ["portrait_c", -13]],
+		"windows": [[-32, 2], [4, 4]],
 		"beds": [Vector2(-32, -16), Vector2(-32, 16)],
 		"meals": [Vector2(24, 0), Vector2(40, 16)],
 		"works": [Vector2(16, -16), Vector2(32, -16)],
@@ -277,8 +275,8 @@ const BUILDINGS: Dictionary = {
 			["bed", Vector2(24, -16)], ["bed", Vector2(48, -16)], ["table", Vector2(16, 24)],
 			["table", Vector2(32, 24)], ["iron_stove", Vector2(52, 32)], ["stool", Vector2(44, 30)]],
 		"rugs": [[3, Vector2(24, 28)]],
-		"decor": [["portrait_c", Vector2(12, -36)], ["frame_night", Vector2(36, -36)]],
-		"windows": [[-48, 0], [32, 0]],
+		"decor": [["hams", -21], ["frame_night", 19]],
+		"windows": [[0, 3], [43, 0]],
 		"beds": [Vector2(0, -16), Vector2(48, -16), Vector2(24, -16)],
 		"meals": [Vector2(16, 8), Vector2(40, 8), Vector2(0, 24)],
 		"works": [Vector2(-40, -8), Vector2(24, 8), Vector2(-32, 0)],
@@ -294,8 +292,8 @@ const BUILDINGS: Dictionary = {
 			["table", Vector2(-20, 16)], ["plant", Vector2(4, -28)], ["chest", Vector2(-4, 40)],
 			["side_shelf_l_low", Vector2(-45, 0)]],
 		"rugs": [[0, Vector2(-20, 20)], [4, Vector2(32, 0)]],
-		"decor": [["frame_small", Vector2(-24, -36)], ["portrait", Vector2(32, -36)]],
-		"windows": [[-40, 0], [16, 3]],
+		"decor": [["pelts", -10], ["portrait_b", 9]],
+		"windows": [[-36, 3], [30, 1]],
 		"beds": [Vector2(32, -16), Vector2(32, 24)],
 		"meals": [Vector2(-32, 16), Vector2(-8, 16)],
 		"works": [Vector2(-24, -16), Vector2(-8, -16)],
@@ -309,10 +307,9 @@ const BUILDINGS: Dictionary = {
 			["stove", Vector2(44, -32)], ["side_shelf_r", Vector2(53, -8)],
 			["garlic", Vector2(28, -28)], ["table", Vector2(-20, 32)], ["table", Vector2(4, 32)],
 			["table", Vector2(28, 32)], ["spear_rack", Vector2(53, 32)], ["table_work", Vector2(48, 12)]],
-		"rugs": [[1, Vector2(0, 36)], [2, Vector2(-24, -12)]],
-		"decor": [["frame_night", Vector2(-24, -44)], ["portrait_b", Vector2(40, -44)],
-			["wall_swords", Vector2(8, -44)]],
-		"windows": [[-48, 0], [24, 0]],
+		"rugs": [[1, Vector2(0, 32), "runner"], [2, Vector2(-16, -9), "runner"]],
+		"decor": [["wall_shield", -2], ["portrait_b", -20]],
+		"windows": [[-36, 0]],
 		"beds": [Vector2(-40, -24), Vector2(-16, -24), Vector2(8, -24)],
 		"meals": [Vector2(-32, 24), Vector2(-8, 24), Vector2(16, 24)],
 		"works": [Vector2(32, -16), Vector2(40, 24)],
@@ -323,14 +320,13 @@ const BUILDINGS: Dictionary = {
 		"partitions": [{"axis": "v", "at": 2, "from": -5, "to": 4, "gap": 0}],
 		"props": [["bed", Vector2(-40, -24)], ["bed", Vector2(-16, -24)],
 			["crate", Vector2(-28, -28)], ["oven", Vector2(8, -32)], ["flour", Vector2(-4, -36)],
-			["table_cloth", Vector2(-24, 16)], ["table_cloth", Vector2(-8, 16)],
+			["table_papers", Vector2(-24, 16)], ["table_tools", Vector2(-8, 16)],
 			["spear_rack", Vector2(-53, 0)], ["bread", Vector2(4, 28)], ["bed", Vector2(40, -24)],
 			["bed", Vector2(48, 8)], ["crate", Vector2(52, -28)], ["footstool", Vector2(36, 28)],
 			["side_shelf_r_low", Vector2(53, 32)]],
-		"rugs": [[4, Vector2(-16, 20)], [3, Vector2(40, -8)]],
-		"decor": [["frame_bright", Vector2(-28, -44)], ["portrait", Vector2(40, -44)],
-			["wall_swords", Vector2(-48, -44)], ["wall_rack", Vector2(24, -44)]],
-		"windows": [[-48, 1], [-8, 1], [32, 2]],
+		"rugs": [[4, Vector2(-16, 20), "runner"], [3, Vector2(40, -8)]],
+		"decor": [["wall_swords", -19], ["wall_shield", 43]],
+		"windows": [[-44, 2], [19, 2]],
 		"beds": [Vector2(-40, -24), Vector2(-16, -24), Vector2(40, -24), Vector2(48, 8)],
 		"meals": [Vector2(-24, 0), Vector2(0, 0), Vector2(-32, 24), Vector2(-8, 24)],
 		"works": [Vector2(-40, -8), Vector2(8, -24)],
@@ -345,9 +341,9 @@ const BUILDINGS: Dictionary = {
 			["bed", Vector2(56, 24)], ["hay_bale", Vector2(-56, 16)], ["iron_stove", Vector2(56, 48)],
 			["bucket", Vector2(-8, 46)], ["garlic", Vector2(28, 46)], ["flour", Vector2(8, 46)],
 			["milk_can", Vector2(-60, 4)], ["chest", Vector2(40, 48)], ["stool", Vector2(52, 40)]],
-		"rugs": [[0, Vector2(0, 36)], [4, Vector2(-20, -12)]],
-		"decor": [["frame_sea", Vector2(-28, -44)], ["portrait_c", Vector2(24, -44)]],
-		"windows": [[-48, 0], [0, 0], [48, 0]],
+		"rugs": [[0, Vector2(0, 36), "runner"], [4, Vector2(-12, -9), "runner"]],
+		"decor": [["wheat", -24], ["herbs", 24]],
+		"windows": [[-50, 3], [0, 1], [50, 3]],
 		"beds": [Vector2(-56, -24), Vector2(-32, -24), Vector2(-8, -24), Vector2(16, -24),
 			Vector2(40, -24), Vector2(56, 24)],
 		"meals": [Vector2(-24, 16), Vector2(0, 16), Vector2(24, 16), Vector2(-24, 40),
@@ -364,15 +360,12 @@ const BUILDINGS: Dictionary = {
 			["shelf_low_books", Vector2(-48, -24)], ["plant", Vector2(60, -24)],
 			["bench", Vector2(-40, 0)], ["bench", Vector2(-40, 24)], ["bench", Vector2(-8, 0)],
 			["bench", Vector2(-8, 24)], ["bench", Vector2(24, 0)], ["bench", Vector2(24, 24)],
-			["bench", Vector2(56, 0)], ["bench", Vector2(56, 24)], ["stool_round", Vector2(-40, 7)],
-			["stool_round", Vector2(-8, 7)], ["stool_round", Vector2(24, 7)],
-			["stool_round", Vector2(56, 7)], ["stool_round", Vector2(-40, 31)],
-			["stool_round", Vector2(-8, 31)], ["stool_round", Vector2(24, 31)],
-			["stool_round", Vector2(56, 31)], ["chest", Vector2(-64, -24)],
+			["bench", Vector2(56, 0)], ["bench", Vector2(56, 24)],
+			["chest", Vector2(-64, -24)],
 			["plant_red", Vector2(8, 40)]],
-		"rugs": [],
-		"decor": [["portrait", Vector2(-8, -36)], ["frame_small", Vector2(56, -36)]],
-		"windows": [[-64, 1], [8, 1], [48, 2]],
+		"rugs": [[2, Vector2(-4, -11), "runner"]],
+		"decor": [["frame_sea", -37], ["bottles", 27], ["portrait_c", -9]],
+		"windows": [[-58, 1], [7, 3], [51, 1]],
 		"works": [Vector2(0, -16)],
 		"seats": {"pupils": [Vector2(-40, 8), Vector2(-8, 8), Vector2(24, 8), Vector2(56, 8),
 			Vector2(-40, 32), Vector2(-8, 32), Vector2(24, 32), Vector2(56, 32)]},
@@ -394,10 +387,11 @@ static func create(job: String, seed_value: int, id: String,
 	var rugs: Array[Dictionary] = []
 	var shade: int = random.randi_range(0, RUG_REGIONS.size() - 1)
 	for entry: Array in plan.rugs:
-		rugs.append({"color": (int(entry[0]) + shade) % RUG_REGIONS.size(), "foot": entry[1]})
+		rugs.append({"color": (int(entry[0]) + shade) % RUG_REGIONS.size(), "foot": entry[1],
+			"runner": entry.size() > 2 and entry[2] == "runner"})
 	var decor: Array[Dictionary] = []
 	for entry: Array in plan.decor:
-		decor.append({"kind": _picture(entry[0], random), "foot": entry[1]})
+		decor.append({"kind": _picture(entry[0], random), "x": entry[1]})
 	var bed_list: Array = plan.get("beds", [])
 	var meal_list: Array = plan.get("meals", [])
 	var work_list: Array = plan.get("works", [])

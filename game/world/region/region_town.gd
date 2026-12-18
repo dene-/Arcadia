@@ -10,6 +10,8 @@ const FENCE_TOP: int = -34
 const FENCE_BOTTOM: int = 50
 const FENCE_LEFT: int = -46
 const FENCE_RIGHT: int = 56
+const WELL := Vector2(40, 42)
+const STALL_OFFSETS: Array[Vector2] = [Vector2(-38, 18), Vector2(-4, 18), Vector2(52, 8)]
 ## Cemetery enclosure and the opening onto the burial lane.
 const CEMETERY := Rect2i(-38, 28, 24, 22)
 const CEMETERY_GATE: Array[int] = [44, 45, 46]
@@ -214,13 +216,12 @@ func _workplace(parent: Node2D, job: String, foot: Vector2) -> void:
 
 # Leave the high street open between the market stalls and the inn.
 func _square(parent: Node2D) -> void:
-	art.prop(parent, "well", Vector2(40, 42))
+	art.prop(parent, "well", WELL)
 	art.cover(parent, "flower_purple", Vector2(54, 46))
 	art.cover(parent, "flowers", Vector2(16, 50))
 	var market: Vector2 = RegionLayout.TOWN_PLACES.market
-	var stalls: Array[Vector2] = [Vector2(-38, 18), Vector2(-4, 18), Vector2(52, 8)]
-	for index: int in range(stalls.size()):
-		var foot := market + stalls[index]
+	for index: int in STALL_OFFSETS.size():
+		var foot := market + STALL_OFFSETS[index]
 		var stall := art.village(parent, Rect2i(index * 32, 216, 32, 32), foot, Vector2(26, 9))
 		if index != 1 and art.atmosphere != null:
 			# A hanging oil lamp just below the awning.

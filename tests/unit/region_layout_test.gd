@@ -157,3 +157,31 @@ func test_fence_arms_reach_the_adjacent_tile_on_every_turn_and_junction() -> voi
 			if mask & 1:
 				assert_eq(atlas.get_pixelv(origin + Vector2i(x, 7)).a, 1.0)
 		parent.free()
+
+func test_ground_details_repeat_and_keep_plants_off_water_fields_and_roads() -> void:
+	var layout := RegionLayout.new()
+	layout.generate(274415)
+	var first := Node2D.new()
+	var second := Node2D.new()
+	RegionTerrain.new().build(first, layout)
+	RegionTerrain.new().build(second, layout)
+	var layer: TileMapLayer = first.get_node("GroundDetails")
+	var repeat: TileMapLayer = second.get_node("GroundDetails")
+	assert_true(layer.get_used_cells().size() > 0)
+	assert_eq(layer.tile_map_data, repeat.tile_map_data)
+	assert_eq(layer.tile_set.get_physics_layers_count(), 0)
+	var crops: Array[Rect2i] = [RegionTown.FIELD]
+	crops.append_array(RegionTown.GARDENS)
+	var kinds: Dictionary[int, bool] = {}
+	for cell: Vector2i in layer.get_used_cells():
+		var row: int = layer.get_cell_atlas_coords(cell).y
+		kinds[row] = true
+		assert_false(layout.is_water(cell))
+		if layout.roads.has(cell) or layout.stone.has(cell):
+			assert_true(row in [RegionTerrain.Detail.GRAVEL, RegionTerrain.Detail.TRACK,
+				RegionTerrain.MARKET_ROW], "Plant on the road at %s" % cell)
+		for crop: Rect2i in crops:
+			assert_false(crop.has_point(cell))
+	assert_true(kinds.has(RegionTerrain.Detail.RUSH) and kinds.has(RegionTerrain.Detail.STRAW))
+	first.free()
+	second.free()

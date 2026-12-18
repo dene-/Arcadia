@@ -193,3 +193,20 @@ func test_enforcement_warning_combat_surrender_and_expiry_survive_reload() -> vo
 	assert_eq(restored.notice("guard", "player", "assault", 484).status, "combat", "Breaking surrender preserves witnessed violence.")
 	assert_eq(restored.notice("guard", "player", "killing", 485).status, "combat")
 	assert_true(restored.current("guard", "player", 520).is_empty())
+
+func test_public_seats_draw_under_their_occupants_at_every_named_place() -> void:
+	for job: String in ["school", "cooker"]:
+		var room := Node2D.new()
+		var layout: Dictionary = TownInteriorLayout.create(job, 99, job)
+		var art := InteriorArt.new()
+		art.build(room, layout, job)
+		var seats: Array[Vector2] = []
+		for child: Node in room.get_children():
+			if child is Sprite2D and child.z_index == -2:
+				assert_true(child.z_index > art.z_index)
+				assert_eq(child.position, child.position.round())
+				seats.append(child.position)
+		for group: String in layout.seats:
+			for point: Vector2 in layout.seats[group]:
+				assert_eq(seats.count(point), 1, "%s stool missing or duplicated at %s" % [job, point])
+		room.free()

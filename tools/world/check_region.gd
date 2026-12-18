@@ -164,8 +164,7 @@ func _check_detail_crops(failures: Array[String]) -> void:
 	for entry: Array in TownInteriorLayout.PROPS.values():
 		var crop: Array[Rect2i] = [entry[1]]
 		_check_crops(load(RegionArt.ROOT + String(entry[0])).get_image(), crop, failures)
-	_check_crops(load(RegionArt.ROOT + RegionArt.TOWN_II).get_image(),
-		TownInteriorLayout.RUG_REGIONS, failures)
+	_check_crops(InteriorArt.ATLAS.get_image(), TownInteriorLayout.RUG_REGIONS, failures)
 
 func _check_crops(image: Image, rectangles: Array[Rect2i], failures: Array[String]) -> void:
 	for rect: Rect2i in rectangles:

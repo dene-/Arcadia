@@ -7,6 +7,11 @@ extends RefCounted
 const PLAINS: TileSet = preload("res://game/resources/world/plains_tileset.tres")
 const TILE_TEXTURE: Texture2D = preload("res://assets/art/tilesets/forgotten_plains/Minifantasy_ForgottenPlainsTiles.png")
 
+const UNDERGROWTH: Texture2D = preload("res://assets/art/tilesets/towns/undergrowth.png")
+enum Detail { GRASS, FLOWERS, FERN, RUSH, TWIG, LEAVES, GRAVEL, ROCKS, STRAW, TRACK }
+
+const MARKET_ROW: int = 14
+
 const LANES: Texture2D = preload("res://assets/art/tilesets/towns/lanes.png")
 ## Atlas order. Bits run NW to SE, including the centre. Disconnected diagonals are ignored.
 const MASKS: Array[int] = [
@@ -49,7 +54,88 @@ func build(parent: Node2D, layout: RegionLayout) -> void:
 	_surface(paths, soil, 10)
 	_build_swamp(parent, layout)
 	_build_river(parent, layout)
+	_ground_details(parent, layout, tiles, paved, soil)
 	_build_boundary(parent)
+
+# One static layer beneath the bridge, crops, cast shadows and swaying plants. Sample
+# patches independently of world generation so dressing never changes spawns or routes.
+func _ground_details(parent: Node2D, layout: RegionLayout, tiles: TileSet,
+		paved: Dictionary[Vector2i, bool], soil: Dictionary[Vector2i, bool]) -> void:
+	var atlas := TileSetAtlasSource.new()
+	atlas.texture = UNDERGROWTH
+	atlas.texture_region_size = tiles.tile_size
+	for row: int in Detail.size():
+		for column: int in 8:
+			atlas.create_tile(Vector2i(column, row))
+	# The two rows below the small details are double-width flower and fern clumps.
+	for row: int in [10, 12]:
+		for column: int in [0, 2, 4, 6]:
+			atlas.create_tile(Vector2i(column, row), Vector2i(2, 2))
+	for column: int in 8:
+		atlas.create_tile(Vector2i(column, MARKET_ROW))
+	tiles.add_source(atlas, 1)
+	var layer := _layer(parent, tiles, "GroundDetails", -9)
+	var shade: Dictionary[Vector2i, bool] = {}
+	for tree: Dictionary in layout.trees:
+		for offset: Vector2i in [Vector2i.LEFT, Vector2i.ZERO, Vector2i.DOWN, Vector2i(-1, 1)]:
+			shade[tree.cell + offset] = true
+	var patches := FastNoiseLite.new()
+	patches.seed = layout.region_seed
+	patches.frequency = 0.095
+	var bounds := RegionLayout.BOUNDS.grow(-1)
+	for y: int in range(bounds.position.y, bounds.end.y):
+		var river: int = RegionLayout.river_left_at(y) + 4
+		for x: int in range(bounds.position.x, bounds.end.x):
+			var cell := Vector2i(x, y)
+			var bank: int = absi(x - river)
+			if bank <= 5 or soil.has(cell):
+				continue
+			var roll: int = absi(hash(Vector3i(x, y, layout.region_seed)))
+			if paved.has(cell):
+				if roll % 100 < 9:
+					layer.set_cell(cell, 1, Vector2i((roll >> 8) % 4, MARKET_ROW))
+				continue
+			var patch: float = patches.get_noise_2d(x, y)
+			var road: bool = layout.roads.has(cell)
+			if roll % 100 >= (14.0 if road else 24.0 + patch * 46.0):
+				continue
+			var choice: int = (roll >> 8) % 10
+			if not road and bank > 9 and patch > 0.02 and choice == 0 \
+					and not _touches_path(cell, layout, paved, soil):
+				var flowers: bool = not shade.has(cell) and not RegionLayout.is_swamp(cell)
+				layer.set_cell(cell, 1, Vector2i(((roll >> 16) % 4) * 2, 10 if flowers else 12))
+				continue
+			var kind: int = Detail.GRASS
+			if road:
+				kind = Detail.GRAVEL if choice < 4 else Detail.TRACK
+			elif bank <= 8 or RegionLayout.is_swamp(cell):
+				kind = Detail.RUSH if choice < 6 else Detail.FERN
+			elif shade.has(cell):
+				kind = Detail.TWIG if choice < 3 else Detail.LEAVES
+			elif RegionTown.FIELD.grow(3).has_point(cell):
+				kind = Detail.STRAW
+			elif choice < 2:
+				kind = Detail.ROCKS
+			elif choice < 5:
+				kind = Detail.FLOWERS if patch > 0.24 else Detail.FERN
+			layer.set_cell(cell, 1, Vector2i((roll >> 16) % 8, kind))
+
+	# Splash marks below the bucket and a few dropped apples at the stalls.
+	var well: Vector2i = layer.local_to_map(RegionTown.WELL)
+	layer.set_cell(well + Vector2i.LEFT, 1, Vector2i(4, MARKET_ROW))
+	layer.set_cell(well + Vector2i.DOWN, 1, Vector2i(5, MARKET_ROW))
+	for index: int in RegionTown.STALL_OFFSETS.size():
+		var foot: Vector2 = RegionLayout.TOWN_PLACES.market + RegionTown.STALL_OFFSETS[index]
+		layer.set_cell(layer.local_to_map(foot + Vector2(-9, 4)), 1, Vector2i(6 + index % 2, MARKET_ROW))
+
+func _touches_path(cell: Vector2i, layout: RegionLayout, paved: Dictionary[Vector2i, bool],
+		soil: Dictionary[Vector2i, bool]) -> bool:
+	for y: int in range(-1, 2):
+		for x: int in range(-1, 2):
+			var other := cell + Vector2i(x, y)
+			if layout.roads.has(other) or paved.has(other) or soil.has(other):
+				return true
+	return false
 
 func _layer(parent: Node2D, tiles: TileSet, label: String, depth: int) -> TileMapLayer:
 	var layer := TileMapLayer.new()
