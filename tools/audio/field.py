@@ -19,9 +19,11 @@ def phrase(name, variation):
     for i, degree in enumerate(line[:8]):
         pitch = degree + (0 if variation == 2 else 7)
         if i in (0, 4):
-            notes.append((start, pitch-7, .39))
+            notes.append((start, pitch-7, .29))
             start += random.uniform(.05, .26)
-        notes.append((start, pitch, random.uniform(.53, .95)))
+        # Shape one breath across the line. Leave the last few notes lighter.
+        arc = np.sin(np.pi*(i+1)/(min(8, len(line))+1))
+        notes.append((start, pitch, random.uniform(.39, .55)+.18*arc))
         pause = 2.4 if i == 2 else random.choice([.42, .61, .94, 1.32])
         start += pause*60/bpm
     out = np.zeros((int((start+6)*RATE), 2))
@@ -30,6 +32,8 @@ def phrase(name, variation):
         pedal_up = next((time-.06 for time, _, _ in notes if time > when+1.6), start+2)
         strike(out, when, midi, gain, random.uniform(.65, 1.55), False, pedal_up)
     room(out, False, .46)
+    # Leave acoustic space for the environment even on sustained, exposed notes.
+    out *= min(1., .086/out.std())
     sf.write(OUT / f"field_{name}{variation}.ogg", out, RATE)
 
 

@@ -29,17 +29,37 @@ WAV cues are one-shots. Encoding can change Ogg serial numbers between runs.
 
 ## Sound and performance
 
-`piano.py` simulates felt compression against vibrating strings for the first
-milliseconds of each strike. The contact pulse sets the strength and phase of
-the overtones. Each key retains its tuning and decay rates across six velocity
-layers. The model includes a wooden key action, sympathetic vibration through
-the bridge, and stereo reflections. It runs offline and uses no recordings.
+### Grand piano model
 
-Both hands follow the same tempo curve with small timing differences between
-fingers. In slower pieces the pedal lifts just before each change of harmony.
-Detached passages release individual keys. Field phrases have their own pedal
-timing. The signal tests check tuning across velocities, brightness, damper
-release and continuity across a loop.
+The offline renderer in `piano.py` builds the instrument from equations and
+seeded variation. It uses no sampled notes, recorded room responses or
+soundfonts. It does not attempt to duplicate a particular commercial instrument.
+
+- **Scale and contact.** The model interpolates speaking length, wire diameter,
+  tension, strike position and hammer parameters across registers. A nonlinear
+  felt contact with relaxation excites the moving string modes at six times the
+  output rate. The scale anchors follow Table III in [Chabassier, Chaigne and
+  Joly (2013)](https://perso.ensta.fr/~touze/PDF/Batwoman/chabassier-jasa.pdf).
+  The low register adds a small quadratic tension term. This is a reduced model,
+  omitting the full three-dimensional acoustic field and longitudinal solver.
+- **Bridge and plate.** Each group of unison strings drives the bridge through
+  the sum of its velocities. For each partial, the renderer solves a small
+  complex eigenvalue problem. Modes that move together and modes that oppose
+  one another lose energy at different rates. The stereo radiation filters and
+  hammer knock use the same panel frequencies as the bridge. See [Bank et al.
+  (2003), sections 4 and 5](https://home.mit.bme.hu/~bank/publist/jasp03.pdf).
+- **Pedal and touch.** The highest strings resonate continuously. The lower
+  strings contribute sympathetic vibration while the pedal is down. A held key
+  can sound through a pedal change. Six cached hammer speeds per key are blended
+  continuously. The hands share a tempo curve with small timing differences
+  between fingers. Field phrases have softer, arched dynamics.
+
+Run `test_piano.py` to check tuning, velocity, decay, damper behavior, coupling
+and loop continuity. These checks cover the signal only. Audition the exposed
+notes in `field_spring1`, the low register in `lanterns` and the rapid releases
+in `battle` at matched loudness when changing the model.
+
+### Exploration
 
 In the wilderness, `exploration_score.gd` holds off on new phrases during
 dialogue and severe storms. The rests lengthen while standing still. Sustained

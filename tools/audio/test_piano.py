@@ -3,7 +3,7 @@ import unittest
 
 import numpy as np
 
-from piano import RATE, strike, strings
+from piano import RATE, coupled_modes, mobility, scale, strike, strings
 
 
 class PianoTest(unittest.TestCase):
@@ -31,10 +31,46 @@ class PianoTest(unittest.TestCase):
         wet = np.zeros_like(dry)
         strike(dry, 0, 60, .6, .25, False)
         strike(wet, 0, 60, .6, .25, False, 1.5)
-        np.testing.assert_array_equal(dry[:RATE//4], wet[:RATE//4])
+        # The hammer is unchanged. The open harp joins in before key release.
+        contact = int(.008*RATE)
+        np.testing.assert_allclose(dry[:contact], wet[:contact], atol=1e-6)
+        ringing = slice(RATE//10, RATE//4)
+        self.assertGreater((wet[ringing]-dry[ringing]).std(), .01)
         self.assertGreater(wet[RATE:RATE+500].std(), .001)
         self.assertLess(dry[RATE:].std(), .0001)
         self.assertLess(wet[-RATE//4:].std(), .0001)
+
+    def test_unison_modes_exchange_energy_and_decay(self):
+        for midi, count in [(27, 1), (40, 2), (60, 3), (87, 3)]:
+            hz, stiffness, mass, strings_per_key = scale(midi)
+            self.assertEqual(strings_per_key, count)
+            self.assertGreater(stiffness, 0)
+            self.assertGreater(mass, 0)
+            for harmonic in (1, 2, 5):
+                freq = hz*harmonic
+                load = mobility(np.array([freq]))[0]
+                poles, residues = coupled_modes(midi, freq, load, harmonic)
+                self.assertEqual(len(poles), count)
+                self.assertTrue(np.all(poles.real < 0))
+                self.assertAlmostEqual(abs(residues.sum()-1), 0)
+                if count > 1:
+                    self.assertGreater(np.ptp(poles.real), .01)
+
+    def test_velocity_crosses_layer_boundaries_continuously(self):
+        for velocity in (.4, .5, .6):
+            a = np.zeros((2*RATE, 2))
+            b = np.zeros_like(a)
+            strike(a, 0, 60, velocity-.0001, .4, False)
+            strike(b, 0, 60, velocity+.0001, .4, False)
+            self.assertLess((a-b).std(), .005*a.std())
+
+    def test_held_key_keeps_ringing_after_pedal_lift(self):
+        dry = np.zeros((3*RATE, 2))
+        wet = np.zeros_like(dry)
+        strike(dry, 0, 57, .54, 1.5, False)
+        strike(wet, 0, 57, .54, 1.5, False, .35)
+        self.assertGreater(wet[RATE:RATE+500].std(), .01)
+        np.testing.assert_allclose(dry[RATE:RATE+500], wet[RATE:RATE+500], atol=1e-5)
 
     def test_loop_tail_matches_uninterrupted_note(self):
         ref = np.zeros((5*RATE, 2))
