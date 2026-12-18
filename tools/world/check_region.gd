@@ -70,11 +70,30 @@ func _run() -> void:
 		failures.append("Approach enemy does not chase a visible nearby player")
 	_check_detail_crops(failures)
 	_check_town_placement(world, space, failures)
+	_check_town_routes(world, failures)
 	print("Region physical checks: ", failures)
 	world.queue_free()
 	await process_frame
 	DirAccess.remove_absolute(cognition.save_game.path)
 	quit(0 if failures.is_empty() else 1)
+
+# An open door or gate can still be cut off by a fence further down the lane.
+func _check_town_routes(world: Node2D, failures: Array[String]) -> void:
+	var navigation: WorldNavigation = world.get_node("Region/WorldNavigation")
+	var cemetery: TownCemetery = world.get_node("Region/Cemetery")
+	var targets: Array[Vector2] = [Vector2(424, -40)]
+	for building: Dictionary in RegionLayout.HOMES + RegionLayout.PUBLIC_BUILDINGS:
+		targets.append(Vector2(building.cell * 8) + Vector2(0, 8))
+	for point: Vector2 in RegionLayout.TOWN_PLACES.values():
+		targets.append(point)
+	for garden: Rect2i in RegionTown.KITCHEN_BEDS:
+		targets.append(Vector2(garden.get_center() * 8))
+	for resident: String in cemetery.residents:
+		targets.append(cemetery.plot_for(resident))
+	for point: Vector2 in targets:
+		var path := navigation.outdoors.route(RegionLayout.PLAYER_SPAWN, point)
+		if path.is_empty() or path[-1].distance_to(point) > TownNavigation.CELL_SIZE:
+			failures.append("Town route cannot reach %s" % point)
 
 func _blocked(space: PhysicsDirectSpaceState2D, point: Vector2) -> bool:
 	var query := PhysicsPointQueryParameters2D.new()

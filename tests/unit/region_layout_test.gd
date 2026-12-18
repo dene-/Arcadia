@@ -73,7 +73,10 @@ func test_roads_reach_every_home_camp_and_crossing_without_entering_water() -> v
 
 func test_cottage_patterns_reference_real_tiles_and_visible_alternatives() -> void:
 	var tiles: TileSet = load("res://game/resources/world/town_tileset.tres")
-	for pattern: TileMapPattern in [RegionTown.COTTAGE_WALLS, RegionTown.COTTAGE_ROOF]:
+	for pattern: TileMapPattern in [
+		load("res://game/resources/world/cottage_walls_pattern.tres"),
+		load("res://game/resources/world/cottage_roof_pattern.tres"),
+	]:
 		assert_false(pattern.is_empty())
 		for cell: Vector2i in pattern.get_used_cells():
 			var source: TileSetAtlasSource = tiles.get_source(pattern.get_cell_source_id(cell))
@@ -81,24 +84,76 @@ func test_cottage_patterns_reference_real_tiles_and_visible_alternatives() -> vo
 			assert_true(source.has_tile(coords))
 			assert_true(source.has_alternative_tile(coords, pattern.get_cell_alternative_tile(cell)))
 
-func test_every_house_width_keeps_opaque_walls_beneath_the_roof_gable() -> void:
+func test_buildings_have_distinct_complete_frontages_at_their_collision_width() -> void:
 	var town := RegionTown.new()
-	var atlas: TileSetAtlasSource = RegionTown.TILES.get_source(0)
-	var image: Image = atlas.texture.get_image()
-	for extra: int in [0, 2, 4]:
-		var house := Node2D.new()
-		town._house_layer(house, "Walls", RegionTown.COTTAGE_WALLS, extra)
-		town._house_layer(house, "Roof", RegionTown.COTTAGE_ROOF, extra)
-		var walls: TileMapLayer = house.get_node("Walls")
-		var roof: TileMapLayer = house.get_node("Roof")
-		assert_eq(walls.position, roof.position)
-		# These pixels exposed grass when roof cells replaced walls in one layer.
-		for y: int in range(24, 32):
-			for x: int in range(16, 40 + extra * 8):
-				var cell := Vector2i(x / 8, y / 8)
-				var pixel := Vector2i(x % 8, y % 8)
-				var wall_alpha: float = image.get_pixelv(walls.get_cell_atlas_coords(cell) * 8 + pixel).a
-				var roof_alpha: float = image.get_pixelv(roof.get_cell_atlas_coords(cell) * 8 + pixel).a
-				assert_eq(maxf(wall_alpha, roof_alpha), 1.0,
-					"Transparent gable at %s, extra width %s" % [Vector2i(x, y), extra])
-		house.free()
+	var image: Image = RegionArt.REKALA.get_image()
+	var slots: Array[int] = []
+	var buildings := RegionLayout.HOMES + RegionLayout.PUBLIC_BUILDINGS + RegionLayout.OUTBUILDINGS
+	for building: Dictionary in buildings:
+		var parent := Node2D.new()
+		town._building(parent, building, "House")
+		var house: Sprite2D = parent.get_node("House")
+		assert_false(slots.has(building.art))
+		slots.append(building.art)
+		assert_eq(house.position, Vector2(building.cell * 8))
+		var frame := Rect2i(house.region_rect)
+		assert_true(Rect2i(Vector2i.ZERO, image.get_size()).encloses(frame))
+		var half_width: int = 20 + building.extra * 4
+		for y: int in range(-32, 0):
+			# Hipped roofs narrow towards the ridge, above the full-width wall.
+			var inset: int = 6 if y < -20 else 0
+			for x: int in range(-half_width + inset, half_width - inset):
+				var pixel := frame.position - Vector2i(house.offset) + Vector2i(x, y)
+				assert_eq(image.get_pixelv(pixel).a, 1.0,
+					"Gap in building %s at %s" % [building.cell, pixel])
+		parent.free()
+
+func test_terrain_atlas_covers_every_neighbourhood_and_ignores_detached_corners() -> void:
+	var terrain := RegionTerrain.new()
+	var masks: Dictionary[int, bool] = {}
+	for bits: int in range(512):
+		var cells: Dictionary[Vector2i, bool] = {Vector2i.ZERO: true}
+		for i: int in range(9):
+			if bits & (1 << i):
+				cells[Vector2i(1 - i % 3, 1 - floori(i / 3.0))] = true
+		var mask: int = terrain._mask(cells, Vector2i.ZERO)
+		masks[mask] = true
+		assert_true(RegionTerrain.MASKS.has(mask))
+		assert_eq(mask & 0b010111010, (bits | 16) & 0b010111010)
+	assert_eq(masks.size(), 47)
+	assert_eq(RegionTerrain.LANES.get_size(), Vector2(96, 128))
+
+func test_tilled_beds_leave_streets_and_market_clear() -> void:
+	var layout := RegionLayout.new()
+	layout.generate(274415)
+	for bed: Rect2i in [RegionTown.FIELD] + RegionTown.GARDENS:
+		for y: int in range(bed.position.y, bed.end.y):
+			for x: int in range(bed.position.x, bed.end.x):
+				var cell := Vector2i(x, y)
+				assert_false(layout.roads.has(cell) or layout.stone.has(cell),
+					"Planted over a street at %s" % cell)
+
+
+func test_fence_arms_reach_the_adjacent_tile_on_every_turn_and_junction() -> void:
+	var atlas: Image = RegionArt.REKALA.get_image()
+	var art := RegionArt.new()
+	for mask: int in range(16):
+		var parent := Node2D.new()
+		var centre := Vector2i(1, 1)
+		var cells: Dictionary[Vector2i, bool] = {centre: true}
+		var directions: Array[Vector2i] = [Vector2i.DOWN, Vector2i.UP, Vector2i.RIGHT, Vector2i.LEFT]
+		for bit: int in range(4):
+			if mask & (1 << bit):
+				cells[centre + directions[bit]] = true
+		art.fence(parent, cells)
+		var joint: Sprite2D = parent.get_node("Fence").get_child(0)
+		var origin := Vector2i(joint.region_rect.position)
+		for y: int in [1, 2, 4, 5]:
+			assert_eq(atlas.get_pixelv(origin + Vector2i(0, y)).a, float(bool(mask & 8)))
+			assert_eq(atlas.get_pixelv(origin + Vector2i(7, y)).a, float(bool(mask & 4)))
+		for x: int in [2, 3, 4, 5]:
+			if mask & 2:
+				assert_eq(atlas.get_pixelv(origin + Vector2i(x, 0)).a, 1.0)
+			if mask & 1:
+				assert_eq(atlas.get_pixelv(origin + Vector2i(x, 7)).a, 1.0)
+		parent.free()

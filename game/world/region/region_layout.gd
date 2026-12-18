@@ -12,45 +12,46 @@ const RIVER_LEFT: int = 61
 const BRIDGES: Array[int] = [-68, 4, 76]
 ## Every town building is placed by hand around the winding streets below. `cell` is the
 ## door: the walls stand on the six rows above it and the dooryard on the four below.
-## `extra` widens the cottage by that many 8 px columns.
+## `extra` widens the footprint by that many 8 px columns. Art slots are in rekala.png.
 const HOMES: Array[Dictionary] = [
-	{"job": "alchemist", "cell": Vector2i(-14, -1), "extra": 2},
-	{"job": "jeweller", "cell": Vector2i(-6, -4), "extra": 0},
-	{"job": "tailor", "cell": Vector2i(-25, -1), "extra": 2},
-	{"job": "blacksmith", "cell": Vector2i(-31, -17), "extra": 2},
-	{"job": "cooker", "cell": Vector2i(10, -4), "extra": 6},
-	{"job": "carpenter", "cell": Vector2i(12, -15), "extra": 2},
-	{"job": "dyer", "cell": Vector2i(30, -1), "extra": 0},
-	{"job": "butcher", "cell": Vector2i(21, -2), "extra": 0},
-	{"job": "furrier", "cell": Vector2i(24, -16), "extra": 0},
-	{"job": "voss_house", "cell": Vector2i(-16, -18), "extra": 2},
-	{"job": "watch_house", "cell": Vector2i(-40, 0), "extra": 2},
-	{"job": "rowan_farm", "cell": Vector2i(26, 25), "extra": 4},
+	{"job": "alchemist", "cell": Vector2i(-14, -1), "art": 0, "extra": 2},
+	{"job": "jeweller", "cell": Vector2i(-6, -4), "art": 1, "extra": 0},
+	{"job": "tailor", "cell": Vector2i(-25, -1), "art": 2, "extra": 2},
+	{"job": "blacksmith", "cell": Vector2i(-31, -17), "art": 3, "extra": 2},
+	{"job": "cooker", "cell": Vector2i(10, -4), "art": 4, "extra": 6},
+	{"job": "carpenter", "cell": Vector2i(12, -15), "art": 5, "extra": 2},
+	{"job": "dyer", "cell": Vector2i(30, -1), "art": 6, "extra": 0},
+	{"job": "butcher", "cell": Vector2i(21, -2), "art": 7, "extra": 0},
+	{"job": "furrier", "cell": Vector2i(24, -16), "art": 8, "extra": 0},
+	{"job": "voss_house", "cell": Vector2i(-16, -18), "art": 9, "extra": 2},
+	{"job": "watch_house", "cell": Vector2i(-40, 0), "art": 10, "extra": 2},
+	{"job": "rowan_farm", "cell": Vector2i(26, 25), "art": 11, "extra": 4},
 ]
 ## Public buildings with an enterable interior but no household, placed like homes.
 const PUBLIC_BUILDINGS: Array[Dictionary] = [
-	{"id": "school", "cell": Vector2i(-11, 19), "label": "the schoolhouse", "extra": 4},
+	{"id": "school", "cell": Vector2i(-11, 19), "label": "the schoolhouse", "art": 12, "extra": 4},
 ]
 ## Houses seen from behind, barns and stores: solid walls without a door, so they need no
 ## interior. They fill the spaces between the yards the way old towns grew.
 const OUTBUILDINGS: Array[Dictionary] = [
-	{"cell": Vector2i(-17, 12), "extra": 0},
-	{"cell": Vector2i(32, 12), "extra": 2},
-	{"cell": Vector2i(8, 30), "extra": 0},
-	{"cell": Vector2i(-6, 40), "extra": 2},
-	{"cell": Vector2i(41, 31), "extra": 2},
+	{"cell": Vector2i(-17, 12), "art": 13, "extra": 0},
+	{"cell": Vector2i(32, 12), "art": 14, "extra": 2},
+	{"cell": Vector2i(9, 29), "art": 15, "extra": 0},
+	{"cell": Vector2i(-6, 40), "art": 16, "extra": 2},
+	{"cell": Vector2i(45, -17), "art": 17, "extra": 2},
 ]
 ## Old towns grew along their tracks: the high street bends through the market place,
 ## and back lanes wander between the yards. Points are cells; radius 2 for the through
 ## roads, 1 for lanes. The through roads outside the fence are generated separately.
 const TOWN_STREETS: Array[Dictionary] = [
-	{"radius": 2, "points": [Vector2i(-48, 4), Vector2i(-38, 3), Vector2i(-28, 4),
+	{"radius": 2, "points": [Vector2i(-48, 4), Vector2i(-42, 4), Vector2i(-35, 3), Vector2i(-29, 5),
 		Vector2i(-19, 2), Vector2i(-11, 3)]},
 	{"radius": 2, "points": [Vector2i(8, 2), Vector2i(17, 0), Vector2i(26, 1), Vector2i(35, 3),
-		Vector2i(46, 4), Vector2i(57, 4)]},
+		Vector2i(40, 4), Vector2i(47, 3), Vector2i(57, 4)]},
 	{"radius": 2, "points": [Vector2i(-1, -3), Vector2i(1, -11), Vector2i(-1, -19),
 		Vector2i(-3, -27), Vector2i(0, -36)]},
-	{"radius": 2, "points": [Vector2i(-2, 9), Vector2i(-4, 16), Vector2i(-2, 24), Vector2i(2, 31),
+	{"radius": 2, "points": [Vector2i(-2, 9), Vector2i(-3, 14), Vector2i(-3, 20),
+		Vector2i(0, 25), Vector2i(3, 30), Vector2i(3, 35),
 		Vector2i(3, 40), Vector2i(1, 46), Vector2i(0, 51)]},
 	{"radius": 1, "points": [Vector2i(-1, -19), Vector2i(-10, -18), Vector2i(-19, -15),
 		Vector2i(-28, -16), Vector2i(-36, -13), Vector2i(-34, -5), Vector2i(-33, 2)]},
@@ -61,9 +62,23 @@ const TOWN_STREETS: Array[Dictionary] = [
 	{"radius": 1, "points": [Vector2i(4, 6), Vector2i(7, 10), Vector2i(10, 15), Vector2i(13, 22),
 		Vector2i(16, 27), Vector2i(24, 28), Vector2i(32, 28)]},
 	{"radius": 1, "points": [Vector2i(-15, 45), Vector2i(-8, 43), Vector2i(2, 42)]},
+	# Mill approach, orchard track and the farm lane between the barns and long strips.
+	{"radius": 1, "points": [Vector2i(46, 0), Vector2i(50, -3), Vector2i(53, -4)]},
+	{"radius": 1, "points": [Vector2i(-2, -23), Vector2i(7, -23), Vector2i(16, -25),
+		Vector2i(24, -25), Vector2i(31, -23), Vector2i(36, -19), Vector2i(39, -11), Vector2i(39, -7)]},
+	{"radius": 1, "points": [Vector2i(38, -15), Vector2i(43, -14), Vector2i(46, -15)]},
+	{"radius": 1, "points": [Vector2i(31, 28), Vector2i(36, 27), Vector2i(42, 29),
+		Vector2i(47, 26), Vector2i(48, 23)]},
+	{"radius": 1, "points": [Vector2i(35, 27), Vector2i(32, 32), Vector2i(23, 36),
+		Vector2i(15, 35), Vector2i(9, 32), Vector2i(3, 33)]},
+	{"radius": 1, "points": [Vector2i(-10, 43), Vector2i(-12, 40), Vector2i(-12, 32),
+		Vector2i(-8, 28), Vector2i(-2, 24)]},
+	{"radius": 1, "points": [Vector2i(-35, -11), Vector2i(-37, -17), Vector2i(-38, -22)]},
+	{"radius": 1, "points": [Vector2i(-24, 16), Vector2i(-30, 18), Vector2i(-35, 18)]},
 ]
 ## The irregular cobbled market place, as overlapping discs: Vector3i(x, y, radius).
-const PLAZA: Array[Vector3i] = [Vector3i(-4, 3, 6), Vector3i(3, 2, 5), Vector3i(-1, 8, 3)]
+const PLAZA: Array[Vector3i] = [Vector3i(-4, 3, 6), Vector3i(3, 2, 5),
+	Vector3i(-4, 7, 4), Vector3i(2, 6, 4)]
 ## Outdoor gathering points for town life, in pixels.
 const TOWN_PLACES: Dictionary[String, Vector2] = {
 	"square": Vector2(16, 48),
@@ -153,7 +168,7 @@ func generate(value: int) -> void:
 		for y: int in range(-disc.z, disc.z + 1):
 			for x: int in range(-disc.z, disc.z + 1):
 				var cell := Vector2i(disc.x + x, disc.y + y)
-				if x * x + y * y <= disc.z * disc.z and not stone.has(cell):
+				if x * x + y * y <= disc.z * disc.z + 2 and not stone.has(cell):
 					stone.append(cell)
 	var noise := FastNoiseLite.new()
 	noise.seed = value
@@ -221,7 +236,7 @@ func _road(points: Array[Vector2i], radius: int, outside_town: bool = false) -> 
 				continue
 			_disc(Vector2i(point.round()), radius, true)
 
-# Town streets need no bends; a fuller stamp keeps their diagonals from turning into stairs.
+# Narrow the cart road where it winds between yards. Keep the gate approaches full width.
 func _street(points: Array[Vector2i], radius: int) -> void:
 	for index: int in range(points.size() - 1):
 		var start: Vector2 = points[index]
@@ -229,15 +244,21 @@ func _street(points: Array[Vector2i], radius: int) -> void:
 		var steps: int = ceili(start.distance_to(end))
 		for step: int in range(steps + 1):
 			var center := Vector2i(start.lerp(end, float(step) / maxi(steps, 1)).round())
-			for y: int in range(-radius, radius + 1):
-				for x: int in range(-radius, radius + 1):
-					if x * x + y * y <= radius * radius + radius:
+			var width: int = radius
+			if radius == 2 and TOWN.grow(-6).has_point(center):
+				if sin(center.x * 0.39 + center.y * 0.52) < -0.25:
+					width = 1
+			# Round corners on wide roads and fill diagonals on narrow lanes.
+			for y: int in range(-width, width + 1):
+				for x: int in range(-width, width + 1):
+					if x * x + y * y <= width * width + 1:
 						roads[center + Vector2i(x, y)] = true
 
 # A tidy dooryard in front of a door, rather than a round clearing that hides the base.
 func _dooryard(cell: Vector2i) -> void:
 	for y: int in range(0, 4):
-		for x: int in range(-3, 4):
+		var half: int = 2 if y < 2 else 1
+		for x: int in range(-half, half + 1):
 			roads[cell + Vector2i(x, y)] = true
 
 func _disc(center: Vector2i, radius: int, path: bool = false) -> void:

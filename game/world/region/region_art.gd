@@ -98,20 +98,7 @@ const GROUND_COVER: Dictionary[String, Array] = {
 	"cattail_b": [SWAMP, Rect2i(24, 128, 8, 16)],
 	"rush": [SWAMP, Rect2i(56, 128, 8, 16)],
 }
-## Farm fence cells (FarmTileset): a nine-slice enclosure plus a free-standing rail.
-const FENCE_RAIL_LEFT := Vector2i(448, 120)
-const FENCE_RAIL := Vector2i(408, 120)
-const FENCE_RAIL_RIGHT := Vector2i(464, 120)
-const FENCE_POST_TOP := Vector2i(0, 96)
-const FENCE_POST := Vector2i(0, 104)
-const FENCE_POST_BOTTOM := Vector2i(0, 112)
-const FENCE_POST_COLUMNS: Array[int] = [400, 416, 432]
-const FENCE_JOINTS: Dictionary[int, Vector2i] = {
-	0b0110: Vector2i(400, 120), 0b1010: Vector2i(432, 120),
-	0b0101: Vector2i(400, 152), 0b1001: Vector2i(432, 152),
-	0b1110: Vector2i(416, 120), 0b1101: Vector2i(416, 152),
-	0b0111: Vector2i(400, 136), 0b1011: Vector2i(432, 136), 0b1111: Vector2i(416, 136),
-}
+const REKALA: Texture2D = preload("res://assets/art/tilesets/towns/rekala.png")
 
 var _textures: Dictionary[String, Texture2D] = {}
 var _offsets: Dictionary[String, Vector2] = {}
@@ -134,27 +121,27 @@ func texture(sheet: String) -> Texture2D:
 
 func sprite(parent: Node2D, sheet: String, region: Rect2i, foot: Vector2,
 		footprint: Rect2 = Rect2()) -> Sprite2D:
-	var prop := Sprite2D.new()
-	prop.centered = false
-	prop.texture = texture(sheet)
-	prop.region_enabled = true
-	prop.region_rect = region
-	prop.position = foot
+	var item := Sprite2D.new()
+	item.centered = false
+	item.texture = texture(sheet)
+	item.region_enabled = true
+	item.region_rect = region
+	item.position = foot
 	var key: String = sheet + str(region)
 	if not _offsets.has(key):
-		var used: Rect2i = prop.texture.get_image().get_region(region).get_used_rect()
+		var used: Rect2i = item.texture.get_image().get_region(region).get_used_rect()
 		_offsets[key] = Vector2(-region.size.x * 0.5, -used.end.y).round()
-	prop.offset = _offsets[key]
+	item.offset = _offsets[key]
 	if footprint.has_area():
 		# Art and collision share an authored anchor at the bottom of the footprint.
 		var anchor := Vector2(footprint.get_center().x, footprint.end.y)
 		# Integer texture origins avoid texel sampling wobble on odd-width footprints.
 		# Only the drawing is aligned; physics keeps the exact authored footprint.
-		prop.offset = -anchor.round()
-	parent.add_child(prop)
+		item.offset = -anchor.round()
+	parent.add_child(item)
 	if footprint.has_area():
-		barrier(prop, Vector2(0, -footprint.size.y * 0.5), footprint.size)
-	return prop
+		barrier(item, Vector2(0, -footprint.size.y * 0.5), footprint.size)
+	return item
 
 ## A catalogued prop with its collision and, when the pack draws one, its cast shadow.
 func prop(parent: Node2D, prop_name: String, foot: Vector2, mirrored: bool = false) -> Sprite2D:
@@ -182,17 +169,23 @@ func decoration(parent: Node2D, sheet: String, region: Rect2i, foot: Vector2) ->
 	art.z_index = -3
 	return art
 
-## One 8px cell drawn with its bottom edge on `cell`'s bottom edge, so it sorts like a prop.
-func tile(parent: Node2D, sheet: String, atlas: Vector2i, cell: Vector2i) -> Sprite2D:
-	var art := Sprite2D.new()
-	art.centered = false
-	art.texture = texture(sheet)
-	art.region_enabled = true
-	art.region_rect = Rect2(atlas, Vector2(8, 8))
-	art.position = Vector2(cell.x * 8, cell.y * 8 + 8)
-	art.offset = Vector2(0, -8)
-	parent.add_child(art)
-	return art
+## Authored village sprites share a bottom-centre pivot and whole-pixel drawing origins.
+func village(parent: Node2D, region: Rect2i, foot: Vector2, base: Vector2 = Vector2.ZERO) -> Sprite2D:
+	var item := Sprite2D.new()
+	item.texture = REKALA
+	item.region_enabled = true
+	item.region_rect = region
+	item.centered = false
+	item.offset = Vector2(-region.size.x * 0.5, -region.size.y)
+	item.position = foot
+	parent.add_child(item)
+	if base != Vector2.ZERO:
+		barrier(item, Vector2(0, -base.y * 0.5), base)
+	return item
+
+func ground_shadow(parent: Node2D, foot: Vector2, size: int) -> void:
+	var shade := village(parent, Rect2i(448, 248 + 16 * size, 48, 16), foot + Vector2(-3, 5))
+	shade.z_index = -2
 
 ## Wooden farm fencing along `cells` (8px terrain cells). Joints, corners and rail ends
 ## follow the neighbouring cells; straight runs share one collision strip each.
@@ -207,24 +200,13 @@ func fence(parent: Node2D, cells: Dictionary[Vector2i, bool]) -> void:
 		var up: bool = cells.has(cell + Vector2i.UP)
 		var down: bool = cells.has(cell + Vector2i.DOWN)
 		var mask: int = int(left) << 3 | int(right) << 2 | int(up) << 1 | int(down)
-		var atlas: Vector2i
-		if FENCE_JOINTS.has(mask):
-			atlas = FENCE_JOINTS[mask]
-		elif up or down:
-			var column: int = _fence_column(cells, cell)
-			var row: Vector2i = FENCE_POST
-			if not up:
-				row = FENCE_POST_TOP
-			elif not down:
-				row = FENCE_POST_BOTTOM
-			atlas = Vector2i(column, row.y)
-		elif left and right:
-			atlas = FENCE_RAIL
-		elif right:
-			atlas = FENCE_RAIL_LEFT
-		else:
-			atlas = FENCE_RAIL_RIGHT
-		tile(runs, FARM_TILES, atlas, cell)
+		# Each cell has a centred post or rail with arms reaching its connected edges.
+		var region := Rect2i(mask * 8, 248, 8, 8)
+		if mask == 12 and cell.x % 3 == 0:
+			region = Rect2i(0, 256, 8, 8)
+		elif mask == 3 and cell.y % 3 == 0:
+			region = Rect2i(8, 256, 8, 8)
+		village(runs, region, Vector2(cell * 8) + Vector2(4, 8))
 		# Horizontal collision covers the rail's base; vertical posts block their own column.
 		if left or right or not (up or down):
 			if not left:
@@ -272,22 +254,6 @@ static func barrier(parent: Node2D, center: Vector2, size: Vector2) -> StaticBod
 	body.add_child(collision)
 	parent.add_child(body)
 	return body
-
-# Vertical posts align with the joint they hang from: left sides, middles or right sides.
-func _fence_column(cells: Dictionary[Vector2i, bool], cell: Vector2i) -> int:
-	for direction: Vector2i in [Vector2i.UP, Vector2i.DOWN]:
-		var probe: Vector2i = cell
-		while cells.has(probe):
-			var left: bool = cells.has(probe + Vector2i.LEFT)
-			var right: bool = cells.has(probe + Vector2i.RIGHT)
-			if left and right:
-				return FENCE_POST_COLUMNS[1]
-			if left:
-				return FENCE_POST_COLUMNS[2]
-			if right:
-				return FENCE_POST_COLUMNS[0]
-			probe += direction
-	return FENCE_POST_COLUMNS[0]
 
 func _add_shadow(parent: Node2D, art: Sprite2D, sheet: String, region: Rect2i) -> void:
 	if not SHADOWS.has(sheet):
