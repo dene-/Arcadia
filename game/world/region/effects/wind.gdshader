@@ -37,5 +37,16 @@ void fragment() {
 		if (!field) { discard; }
 		sample_uv = UV;
 	}
-	COLOR = foliage(texture(TEXTURE, sample_uv)) * tint;
+	vec4 sample_color = texture(TEXTURE, sample_uv);
+	vec4 leaf = foliage(sample_color);
+	// Wither meadow blossoms and leave frost on the seed heads in winter.
+	bool flower = sample_color.r > 0.55 && sample_color.g < sample_color.r * 0.82;
+	if (!field && flower && season == 2) {
+		leaf.rgb = vec3(0.82, 0.43, 0.13);
+	}
+	if ((field || flower) && season == 3 && sample_color.a > 0.0) {
+		float value = max(sample_color.r, sample_color.g);
+		leaf.rgb = mix(vec3(0.27, 0.26, 0.32), vec3(0.94, 0.96, 1.0), value);
+	}
+	COLOR = leaf * tint;
 }

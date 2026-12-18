@@ -147,6 +147,10 @@ func _ready() -> void:
 	_clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	buildings.player_space_changed.connect(_update_environment)
 	_update_environment()
+	if OS.is_debug_build():
+		var menu := preload("res://game/ui/climate_debug.gd").new()
+		add_child(menu)
+		menu.changed.connect(set_debug_climate)
 	_initialized = true
 	saves.add_snapshot_hook(_snapshot)
 	saves.write_failed.connect(_on_write_failed)
@@ -254,6 +258,15 @@ func _advance_projects(id: String, npc: BaseNpc, minutes: float) -> void:
 			save_game.population.household_for(id), save_game.economy):
 		saves.request(&"resident_project")
 
+func set_debug_climate(season: int, weather: String) -> void:
+	if not OS.is_debug_build() or season < -1 or season >= TownClimate.SEASONS.size():
+		return
+	if not weather.is_empty() and weather not in TownClimate.WEATHER:
+		return
+	save_game.life.debug_season = season
+	save_game.life.debug_weather = weather
+	_update_environment()
+
 func _update_environment() -> void:
 	_environment_minute = floori(save_game.life.minute)
 	var lighting: InteriorLighting
@@ -262,7 +275,7 @@ func _update_environment() -> void:
 			lighting = buildings.rooms[player.world_space].lighting
 			break
 	var previous: Dictionary = _climate
-	_climate = TownClimate.at(save_game.region_seed, save_game.life.minute)
+	_climate = save_game.life.climate_at(save_game.region_seed, save_game.life.minute)
 	_clock.text = "%s  %s" % [String(_climate.season).capitalize(), save_game.life.clock_text()]
 	for id: String in _actors:
 		var npc: BaseNpc = _actors[id]
@@ -274,12 +287,16 @@ func _update_environment() -> void:
 			if activity == "indoors" or (npc.world_space == &"outdoors" and _climate.shelter
 					and activity in ["work", "play", "walk", "visit", "socialize"]):
 				save_game.life.interrupt(id)
-	_atmosphere.set_minute(save_game.life.minute, lighting, _climate.weather)
+	_atmosphere.set_minute(save_game.life.minute, lighting, _climate.weather,
+		save_game.life.debug_season)
 	for id: String in _props:
 		if is_instance_valid(_props[id]):
 			_props[id].climate = _climate
 
 func _exit_tree() -> void:
+	if save_game != null:
+		save_game.life.debug_season = -1
+		save_game.life.debug_weather = ""
 	decisions.request_settled.disconnect(_on_request_settled)
 	for request_id: String in _pending.values():
 		decisions.cancel(request_id)
@@ -396,6 +413,7 @@ func _build_places() -> void:
 
 func _choose_activity(npc: BaseNpc, id: String) -> void:
 	var revision: int = npc.life_revision
+	var shelter: bool = _climate.get("shelter", false)
 	var person: Dictionary = save_game.life.get_person(id)
 	var preferred: Dictionary = NpcRoutinePlan.current(person.plan, save_game.life.minute)
 	var options: Array[Dictionary] = _options(id, preferred)
@@ -431,6 +449,8 @@ func _choose_activity(npc: BaseNpc, id: String) -> void:
 		or npc.life_revision != revision or encounters.is_busy(id) or funerals.is_assigned(id) \
 		or not _routine_due(id):
 		return
+	if shelter != _climate.get("shelter", false):
+		return # Replan with the new front instead of accepting a stale outdoor task.
 	if save_game.life.get_person(id).safety != person.safety:
 		return # A routine decision cannot supersede a new or newly assessed concern.
 	if NpcRoutinePlan.current(save_game.life.get_person(id).plan, save_game.life.minute) != preferred:
@@ -696,7 +716,7 @@ func _options(id: String, preferred: Dictionary) -> Array[Dictionary]:
 		options[0] = {"id": "PLAN", "kind": "medicine", "place": "market",
 			"description": "Fetch medicine for %s." % _name_of(patient)}
 		return options
-	var weather: Dictionary = TownClimate.at(save_game.region_seed, save_game.life.minute)
+	var weather: Dictionary = save_game.life.climate_at(save_game.region_seed, save_game.life.minute)
 	var place: Dictionary = _places.get(preferred.place, {})
 	var outside: bool = not place.has("space")
 	if weather.shelter and outside and preferred.kind in ["work", "play", "walk", "visit", "socialize"]:

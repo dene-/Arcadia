@@ -69,6 +69,7 @@ func rebuild() -> void:
 	_spawn_enemies()
 	atmosphere.set_minute(preview_hour * 60.0)
 	if not Engine.is_editor_hint():
+		atmosphere.add_outdoor_grade()
 		for actor: Node2D in get_tree().get_nodes_in_group(&"actors"):
 			if is_ancestor_of(actor) and not actor.has_node("ContactShade"):
 				atmosphere.actor_contact(actor)

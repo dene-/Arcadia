@@ -120,7 +120,7 @@ static func _climate(world: NpcWorldSave, request: Dictionary) -> Dictionary:
 	var context: Dictionary = request.get("context", {})
 	if context.has("climate"):
 		return context.climate
-	var sky: Dictionary = TownClimate.at(world.region_seed, world.life.minute)
+	var sky: Dictionary = world.life.climate_at(world.region_seed, world.life.minute)
 	return {"season": sky.season, "day": sky.day}
 
 static func _weather_lines(view: Dictionary, job: String) -> Array:
@@ -142,7 +142,7 @@ static func _weather_lines(view: Dictionary, job: String) -> Array:
 		lines.append("Do you think it'll stick enough to make a snowball?")
 	return lines
 
-static func _season_lines(view: Dictionary, job: String) -> Array:
+static func _season_lines(view: Dictionary, job: String, fixed: bool = false) -> Array:
 	var index: int = TownClimate.SEASONS.find(view.season)
 	var lines: Array = [
 		["Spring mud takes a boot clean off.", "I like the first green of spring."],
@@ -160,7 +160,7 @@ static func _season_lines(view: Dictionary, job: String) -> Array:
 	}
 	if trades.has(job):
 		lines.append(trades[job][index])
-	if view.day == TownClimate.DAYS_PER_SEASON:
+	if view.day == TownClimate.DAYS_PER_SEASON and not fixed:
 		lines.append("Tomorrow's the first day of %s." % TownClimate.SEASONS[(index + 1) % 4])
 	return lines
 
@@ -221,7 +221,7 @@ static func _subjects(world: NpcWorldSave, id: String, request: Dictionary) -> D
 	if world.economy.cold_homes.has(house):
 		subjects.market.append("We couldn't get firewood. I hope the night stays mild.")
 	subjects.weather = _weather_lines(climate, job)
-	subjects.season = _season_lines(climate, job)
+	subjects.season = _season_lines(climate, job, world.life.debug_season >= 0)
 	if activity == "indoors":
 		subjects.weather.append("I'm waiting for a break before I head back out.")
 	if world.economy.cold_homes.has(house) and climate.season == "winter":
@@ -301,7 +301,7 @@ static func chat(world: NpcWorldSave, request: Dictionary, body: Dictionary) -> 
 			var life: TownLifeState = world.life
 			var tomorrow: int = life.day() + 1
 			var job: String = world.population.people.get(id, {}).get("job", "")
-			var forecast: Dictionary = TownClimate.at(world.region_seed, tomorrow * 1440.0 + 1035)
+			var forecast: Dictionary = life.climate_at(world.region_seed, tomorrow * 1440.0 + 1035)
 			if life.bonds.appointment(id, tomorrow) == "player":
 				options.plans = ["We've agreed already. The square at 17:15 tomorrow."]
 			elif job in ["", "cooker", "guard", "child"] or NpcCompany.wary(tie) or forecast.wet \
@@ -487,7 +487,7 @@ static func say(world: NpcWorldSave, request: Dictionary) -> String:
 		var job: String = world.population.people.get(id, {}).get("job", "villager")
 		lines = _trade(job).duplicate()
 		var climate: Dictionary = _climate(world, request)
-		lines.append_array(_season_lines(climate, job))
+		lines.append_array(_season_lines(climate, job, world.life.debug_season >= 0))
 		if climate.has("weather") or climate.has("sound"):
 			lines.append_array(_weather_lines(climate, job))
 		lines.append_array(["How are things at home?", "Good to see you, %s." % first,

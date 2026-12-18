@@ -3,6 +3,8 @@ extends RefCounted
 
 ## Four-hour fronts are pure functions of the map seed and absolute game time.
 const SEASONS: Array[String] = ["spring", "summer", "autumn", "winter"]
+const WEATHER: Array[String] = ["clear", "overcast", "fog", "rain", "downpour", "heatwave",
+	"snow", "blizzard"]
 const WET_CHANCE: Array[int] = [28, 12, 38, 32]
 const DAYS_PER_SEASON := 7
 const DAYLIGHT_SHIFT: Array[float] = [0.0, 1.5, -0.5, -2.0]
@@ -11,20 +13,23 @@ static func season_index(minute: float) -> int:
 	return posmod(floori(minute / (1440.0 * DAYS_PER_SEASON)), SEASONS.size())
 
 ## Map local solar time to the atmosphere's spring lighting curve, keeping noon fixed.
-static func solar_hour(minute: float) -> float:
+static func solar_hour(minute: float, season: int = -1) -> float:
 	var hour: float = fposmod(minute / 60.0, 24.0)
-	var shift: float = DAYLIGHT_SHIFT[season_index(minute)]
+	var shift: float = DAYLIGHT_SHIFT[season_index(minute) if season < 0 else season]
 	return 13.0 + (hour - 13.0) * 7.0 / (7.0 + shift)
 
-static func at(seed_value: int, minute: float) -> Dictionary:
-	var season: int = season_index(minute)
+static func at(seed_value: int, minute: float, season: int = -1, forced: String = "") -> Dictionary:
+	if season < 0:
+		season = season_index(minute)
 	var front: int = floori(minute / 240.0)
 	var random := RandomNumberGenerator.new()
 	random.seed = hash([seed_value, front, "weather"])
 	var roll: int = random.randi_range(0, 99)
 	var hour: int = posmod(floori(minute / 60.0), 24)
 	var weather: String = "clear"
-	if roll < WET_CHANCE[season]:
+	if not forced.is_empty():
+		weather = forced
+	elif roll < WET_CHANCE[season]:
 		if season == 3:
 			weather = "blizzard" if roll < 8 else "snow"
 		else:
@@ -35,12 +40,17 @@ static func at(seed_value: int, minute: float) -> Dictionary:
 		weather = "overcast"
 	elif season == 1 and hour >= 12 and hour < 16 and roll >= 65:
 		weather = "heatwave"
-	var sun: float = solar_hour(minute)
+	var sun: float = solar_hour(minute, season)
 	var night: bool = sun < 6.0 or sun >= 20.0
 	var temperature: int = [12, 23, 10, 0][season] + (roll % 5) - 2
 	temperature += int({"rain": -3, "downpour": -4, "heatwave": 10, "blizzard": -7}.get(weather, 0))
 	if night:
 		temperature -= 5
+	# Debug combinations can cross season boundaries.
+	if weather in ["snow", "blizzard"]:
+		temperature = mini(temperature, 0)
+	elif weather == "heatwave":
+		temperature = maxi(temperature, 30)
 	var wet: bool = weather in ["rain", "snow", "downpour", "blizzard"]
 	return {"season": SEASONS[season], "day": posmod(floori(minute / 1440.0), DAYS_PER_SEASON) + 1,
 		"weather": weather, "temperature": temperature, "night": night, "wet": wet,

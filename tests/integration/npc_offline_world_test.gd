@@ -133,8 +133,36 @@ func _run() -> void:
 	manager.close_dialog()
 	policy.use_models = false
 	policy.transport_factory = Callable()
+	if OS.is_debug_build():
+		_check_debug_climate(sim.life, smith)
 	await sim.teardown()
 	for failure: String in failures:
 		push_error(failure)
 	print("NPC offline world ", "PASS" if failures.is_empty() else "FAIL")
 	quit(0 if failures.is_empty() else 1)
+
+func _check_debug_climate(town: TownLife, smith: BaseNpc) -> void:
+	var menu: CanvasLayer = town.get_node("ClimateDebug")
+	var life: TownLifeState = town.save_game.life
+	var minute: float = life.minute
+	var original: Dictionary = town._climate
+	var key := InputEventKey.new()
+	key.keycode = KEY_F3
+	key.pressed = true
+	root.push_input(key, true)
+	_check(menu.visible, "F3 did not open the weather controls")
+	menu._seasons[3].pressed.emit()
+	menu._weather[TownClimate.WEATHER.find("blizzard")].pressed.emit()
+	_check(town._climate.weather == "blizzard" and town._climate.season == "winter",
+		"Debug controls did not change the climate")
+	_check(smith.local_climate == town._climate, "Resident kept the old climate")
+	_check(town._atmosphere._season == 3 and town._atmosphere._weather == "blizzard",
+		"Rendering disagreed with the active front")
+	_check(life.minute == minute and not life.to_data().has("debug_season")
+		and not life.to_data().has("debug_weather"), "Debug preview changed the saved calendar")
+	menu._weather[TownClimate.WEATHER.find("blizzard")].pressed.emit()
+	_check(life.debug_weather.is_empty() and life.debug_season == 3, "Independent reset failed")
+	menu._reset()
+	_check(town._climate == original and smith.local_climate == original, "Reset kept an override")
+	root.push_input(key, true)
+	_check(not menu.visible, "F3 did not close the weather controls")

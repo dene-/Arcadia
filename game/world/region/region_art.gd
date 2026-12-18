@@ -102,6 +102,7 @@ const REKALA: Texture2D = preload("res://assets/art/tilesets/towns/rekala.png")
 
 var atmosphere: RegionAtmosphere
 var _textures: Dictionary[String, Texture2D] = {}
+var _firewood: Texture2D
 var _offsets: Dictionary[String, Vector2] = {}
 var _shadowed: Dictionary[String, bool] = {}
 
@@ -159,6 +160,11 @@ func prop(parent: Node2D, prop_name: String, foot: Vector2, mirrored: bool = fal
 			atmosphere.cast(art, footprint.size)
 		if prop_name in ["tree", "tree_fruit", "willow"]:
 			art.material = atmosphere.canopy
+		elif prop_name.begins_with("pot_"):
+			art.material = atmosphere.plants
+		elif prop_name in ["well", "crate", "bale", "bales", "hay_bale", "trough", "desk",
+				"chair", "log", "log_b", "stump", "boulder", "sign_board", "sawhorse"]:
+			art.material = atmosphere.exposed
 		elif prop_name == "furnace":
 			atmosphere.lamp(foot - Vector2(0, 5), 38.0)
 	else:
@@ -185,6 +191,11 @@ func decoration(parent: Node2D, sheet: String, region: Rect2i, foot: Vector2) ->
 func village(parent: Node2D, region: Rect2i, foot: Vector2, base: Vector2 = Vector2.ZERO) -> Sprite2D:
 	var item := Sprite2D.new()
 	item.texture = REKALA
+	if atmosphere != null:
+		if region.size == Vector2i(96, 72):
+			item.material = atmosphere.buildings
+		elif region.size != Vector2i(48, 24) and region.position != Vector2i(132, 220):
+			item.material = atmosphere.exposed
 	item.region_enabled = true
 	item.region_rect = region
 	item.centered = false
@@ -196,6 +207,41 @@ func village(parent: Node2D, region: Rect2i, foot: Vector2, base: Vector2 = Vect
 		if atmosphere != null:
 			atmosphere.cast(item, base)
 	return item
+
+## End grain faces the lane. Offset bark behind the cuts gives the pile depth.
+func firewood(parent: Node2D, foot: Vector2) -> void:
+	if _firewood == null:
+		var pixels := Image.create_empty(24, 16, false, Image.FORMAT_RGBA8)
+		var palette: Dictionary = {"#": Color("26131a"), "b": Color("57301c"),
+			"s": Color("8c4521"), "h": Color("bb6931"), "r": Color("ad5623"),
+			"w": Color("ecab59"), "l": Color("ffda87")}
+		var log_art: Array[String] = [
+			"....####.", "...#hhhs#", "..#hsbsb#", ".###bsbb#", "#llw#bb#.",
+			"#wrw#b#..", "#wwr##...", ".###....."]
+		for row: int in 3:
+			for col: int in 4 - row:
+				var origin := Vector2i(row * 2 + col * 5, 8 - row * 4)
+				for y: int in log_art.size():
+					for x: int in log_art[y].length():
+						var key: String = log_art[y][x]
+						if key == ".":
+							continue
+						if key == "l" and (row + col) % 2 == 0:
+							key = "w"
+						pixels.set_pixelv(origin + Vector2i(x, y), palette[key])
+		_firewood = ImageTexture.create_from_image(pixels)
+	var stack := Sprite2D.new()
+	stack.texture = _firewood
+	stack.centered = false
+	stack.region_enabled = true
+	stack.region_rect = Rect2(0, 0, 24, 16)
+	stack.offset = Vector2(-12, -16)
+	stack.position = foot
+	parent.add_child(stack)
+	barrier(stack, Vector2(0, -3), Vector2(22, 6))
+	if atmosphere != null:
+		stack.material = atmosphere.exposed
+		atmosphere.cast(stack, Vector2(22, 6))
 
 ## Wooden farm fencing along `cells` (8px terrain cells). Joints, corners and rail ends
 ## follow the neighbouring cells; straight runs share one collision strip each.

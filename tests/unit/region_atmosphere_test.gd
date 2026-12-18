@@ -82,3 +82,14 @@ func test_window_light_stops_at_partitions_and_stays_within_the_room() -> void:
 	assert_eq(right.position.x, -9)
 	assert_eq(right.end.y, -8)
 	assert_eq(left.end.y, bounds.end.y)
+
+func test_lamps_use_five_bands_and_a_transparent_edge() -> void:
+	var sky := RegionAtmosphere.new()
+	var cookie: Image = sky.lamp_texture(104).get_image()
+	var levels: Dictionary = {}
+	for x: int in cookie.get_width():
+		levels[cookie.get_pixel(x, 52).a] = true
+	assert_eq(levels.size(), 6)
+	assert_eq(cookie.get_pixel(0, 52).a, 0.0)
+	assert_eq(cookie.get_pixel(52, 52).a, 1.0)
+	sky.free()

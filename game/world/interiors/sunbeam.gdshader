@@ -19,7 +19,7 @@ void fragment() {
 	float light = 0.0;
 	if (travel < 1.0 && air) {
 		float shaft = edge * (abs(x) > 0.85 ? 1.0 : 0.38);
-		light = shaft * (1.0 - travel) * 0.17;
+		light = shaft * round((1.0 - travel) * 5.0) * 0.034;
 		for (int i = 0; i < 6; i++) {
 			float seed = float(i) * 7.47 + origin.x;
 			float t = fract(seed + drift_time * (0.075 + 0.02 * sin(seed)));

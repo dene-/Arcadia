@@ -356,7 +356,7 @@ func _yards(parent: Node2D) -> void:
 		art.village(parent, Rect2i(408, 232, 16, 16), foot, Vector2(11, 6))
 	for foot: Vector2 in [Vector2(-264, -193), Vector2(138, -161), Vector2(-65, 330),
 			Vector2(-103, 70), Vector2(286, 204)]:
-		art.village(parent, Rect2i(424, 232, 24, 16), foot, Vector2(22, 6))
+		art.firewood(parent, foot)
 
 # Rails mark individual holdings. Short runs at the approaches give way to hedges
 # and woodland instead of enclosing the whole village in a single regular boundary.
