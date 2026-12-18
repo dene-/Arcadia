@@ -1,8 +1,8 @@
 class_name PlayerState
 extends "res://game/actors/states/state.gd"
 
-func get_player() -> Node:
-	return actor
+func get_player() -> BasePlayer:
+	return actor as BasePlayer
 
 ## Default physics_update: reads movement input and applies action velocity.
 ## Override in states that need different behavior (idle, walk, dead, interaction, charge_loop).
@@ -46,5 +46,5 @@ func transition_to_default_state() -> void:
 
 func _exit_attack_cleanup() -> void:
 	var player := get_player()
-	player.set_hitbox_enabled(false)
+	player.finish_melee()
 	player.reset_attack_damage_override()

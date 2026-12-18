@@ -77,27 +77,21 @@ Avoid:
 - Adding one-off behavior branches to `BaseNpc` for a single NPC.
 - Having state scripts read `npc_data` directly unless the value is truly state-specific and no narrow NPC method exists yet.
 
-## Enemy Attack Positioning
+## Player attacks and melee contact
 
-`BaseNpc` treats `soft_collision_distance` as an approach preference. Enemies can attack
-closer opponents without backing away to restore that spacing. Shared pursuit aims inside
-weapon range while allowing body clearance, and the run state checks attack readiness
-after moving so a running target cannot escape the check on every physics tick.
+Click to strike toward the cursor. An attack action without a pointer uses the current movement direction or the last heading. Each swing commits its own aim. Press again in the final 0.2 seconds to queue a follow-up. Holding past a normal attack builds a charge. Release early to cancel the build. Release after the gold cross appears for a wider slash with double damage and stronger knockback.
 
-In generated worlds, `NpcPursuit` follows the shared `ActorRoute` to a leased attack approach.
-`ActorCrowd` handles nearby bodies independently of combat intent or daily activity.
-Static world geometry is layer 1, moving bodies layer 2; hit/hurt areas retain their resource
-settings. `attack_connected` fires only when a receiver accepts a contact for that swing.
-Outgoing areas remain monitorable; the weapon's collision shape activates only during a
-swing. This prevents late contact notifications caused by toggling area monitorability.
-See [town movement](town_life.md#routine-and-movement) for ownership and performance diagnostics.
+`BasePlayer` reads input, remembers aim, applies the tuned step and owns the damage override. Normal and charged states share the physics clock in `player/states/attack.gd`. With default tuning a normal swing takes 0.30 seconds, charge buildup takes another 0.44 seconds and release takes 0.40 seconds. `BaseActor.play_timed_animation` fits each clip to its state. Rendering and animation completion do not decide when a hit lands.
 
-Run `tests/integration/npc_combat_position_test.gd` headlessly with `--fixed-fps 60` to check
-real enemy movement and attack transitions from both sides, close range, misalignment,
-and spacing beyond weapon reach. This scenario uses no dialogue providers or saved NPCs.
-`tests/integration/combat_contact_test.gd` additionally checks actual damage in both
-directions, advancing player swings, pursuit of a running player, and wall-blocked strikes.
-Run it at 30, 60 and 120 physics ticks using matching `--fixed-fps` and `-- <tick rate>`.
+`BaseActor` duplicates the rectangular weapon shape per instance. It samples that shape against hurt areas during the active part of the cut. The target must be in front of the attacker, alive, vulnerable, in the same space and reachable without crossing a wall. A new swing can hit an opponent already overlapping the blade. `attack_connected` fires once per accepting target per swing. The ordinary area-entered signal still handles environmental hits.
+
+## Enemy pursuit and positioning
+
+Monsters can attack from any bearing. `NpcPursuit` uses `ActorRoute` and leases up to two simultaneous approaches to a target. Extra attackers wait nearby. Town guards retain their lateral approach and enforcement target restriction. Physical spacing comes from `ActorFootprint` and `ActorCrowd`. World geometry is layer 1 and moving bodies use layer 2.
+
+A monster locks its aim during windup. A visible warning gives the player a chance to sidestep or interrupt. The active phase can move the attacker forward. Wolves and bats break away during recovery. Heavy monsters stay committed longer. Tune the timing, step, reach, search and return distance on the individual enemy's `NpcData`. Monsters cannot hit pack mates. After losing sight they investigate the last visible point briefly and return to their spawn area when far from home.
+
+Run `tests/integration/combat_contact_test.gd`, `npc_combat_position_test.gd`, `actor_navigation_test.gd` and `actor_contacts_test.gd` headlessly at 30, 60 and 120 physics ticks using matching `--fixed-fps` and `-- <tick rate>` where supported. The combat fixture checks directional and mouse attacks, charging, recovery, continuous overlap, pack safety, sight loss, pursuit limits, all eight species, moving targets and walls.
 
 ## Adding Player Types Or Races
 

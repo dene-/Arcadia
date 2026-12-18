@@ -15,6 +15,8 @@ func _run() -> void:
 	target.add_to_group(&"combat_position_test_targets")
 	# Exercise the real run state and physics with close, distant and misaligned starts.
 	for scenario: Dictionary in [
+		{"start": Vector2(0, -30), "spacing": 12.0, "vertical": 4.0},
+		{"start": Vector2(0, 18), "spacing": 12.0, "vertical": 4.0},
 		{"start": Vector2(-9, 0), "spacing": 12.0, "vertical": 4.0},
 		{"start": Vector2(9, 0), "spacing": 12.0, "vertical": 4.0},
 		{"start": Vector2(-14, 0), "spacing": 12.0, "vertical": 4.0},
@@ -42,7 +44,9 @@ func _run() -> void:
 				break
 		_check(attacked, "Enemy never attacked from %s with spacing %s" % [
 			scenario.start, scenario.spacing])
-		_check(enemy.is_in_lateral_attack_position(target.global_position), "Attack outside valid spacing")
+		var offset := target.global_position - enemy.global_position
+		_check(offset.length() <= 13.02 and offset.length() >= 1.0, "Attack outside melee range")
+		_check(enemy.melee_direction.dot(offset.normalized()) > 0.99, "Strike aimed away from target")
 		_check(enemy.velocity == Vector2.ZERO, "Enemy kept moving while attacking")
 		enemy.queue_free()
 		await process_frame

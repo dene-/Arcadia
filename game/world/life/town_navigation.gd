@@ -171,7 +171,8 @@ func has_clear_sight(from: Vector2, to: Vector2) -> bool:
 	var ray := PhysicsRayQueryParameters2D.create(from, to, ActorFootprint.WORLD)
 	return _space.intersect_ray(ray).is_empty()
 
-func attack_destination(id: String, target: Node2D, from: Vector2, reach: float) -> Dictionary:
+func attack_destination(id: String, target: Node2D, from: Vector2, reach: float,
+		all_sides: bool = false) -> Dictionary:
 	var target_key: int = target.get_instance_id()
 	if not _attacks.has(target_key):
 		_attacks[target_key] = {}
@@ -180,14 +181,30 @@ func attack_destination(id: String, target: Node2D, from: Vector2, reach: float)
 	for key: String in slots.keys():
 		if slots[key].until < Engine.get_physics_frames():
 			slots.erase(key)
-	var preferred: int = -1 if from.x < target.global_position.x else 1
+	var offset := from - target.global_position
+	var horizontal := -1 if offset.x < 0 else 1
+	var vertical := -2 if offset.y < 0 else 2
+	var choices: Array[int] = [horizontal, -horizontal]
+	if all_sides:
+		# Two simultaneous attackers, with room to flank along either axis.
+		if absf(offset.y) > absf(offset.x):
+			choices = [vertical, horizontal, -horizontal, -vertical]
+		else:
+			choices = [horizontal, vertical, -vertical, -horizontal]
+	var held := 0
 	for key: String in slots:
 		if slots[key].id == id:
-			preferred = int(key)
+			held = int(key)
 			break
-	for side: int in [preferred, -preferred]:
-		var key: String = str(side)
-		var point: Vector2 = target.global_position + Vector2(side * reach, 0)
+	if held != 0 and held in choices:
+		choices.erase(held)
+		choices.push_front(held)
+	elif slots.size() >= 2:
+		choices.clear()
+	for side: int in choices:
+		var key := str(side)
+		var heading := Vector2(signi(side), 0) if absi(side) == 1 else Vector2(0, signi(side))
+		var point := target.global_position + heading * reach
 		if slots.has(key) and slots[key].id != id:
 			continue
 		if clear_at(point) and has_clear_sight(point, target.global_position):
@@ -199,7 +216,7 @@ func attack_destination(id: String, target: Node2D, from: Vector2, reach: float)
 			_destinations.erase(id)
 			return {"point": point, "attack": true, "slot": key}
 	# Waiting attackers occupy separate nearby positions instead of running into the front rank.
-	var point: Vector2 = reserve_destination(id, target.global_position + Vector2(preferred * (reach + 20), 16))
+	var point: Vector2 = reserve_destination(id, target.global_position + Vector2(horizontal * (reach + 20), signi(vertical) * 16))
 	return {"point": point, "attack": false, "slot": "wait"}
 
 func release_attack(id: String) -> void:

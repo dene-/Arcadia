@@ -3,7 +3,6 @@
 class_name RegionTown
 extends RefCounted
 
-const NPC: PackedScene = preload("res://game/actors/npcs/base_npc.tscn")
 const PROCEDURAL_PROFILE: GDScript = preload("res://game/world/life/npc_procedural_profile.gd")
 ## Perimeter fence lines, in terrain cells.
 const FENCE_TOP: int = -34
@@ -93,7 +92,11 @@ var art := RegionArt.new()
 func build(parent: Node2D, spawn_actors: bool, layout: RegionLayout) -> void:
 	var population := TownPopulation.new()
 	var save: NpcWorldSave
+	var npc_scene: PackedScene
 	if spawn_actors:
+		# Actor scripts depend on town layout constants. Loading the scene at
+		# compile time would re-enter those scripts during standalone checks.
+		npc_scene = load("res://game/actors/npcs/base_npc.tscn")
 		save = parent.get_node("/root/NpcCognition").save_game
 		population = save.population
 	population.ensure_population(save.region_seed if save != null else 274415)
@@ -134,7 +137,7 @@ func build(parent: Node2D, spawn_actors: bool, layout: RegionLayout) -> void:
 				NpcTemperament.apply(data.profile, temperament)
 				if not TownPopulation.FOUNDERS.values().has(id):
 					PROCEDURAL_PROFILE.apply(data.profile, person, temperament)
-				var npc: BaseNpc = NPC.instantiate()
+				var npc: BaseNpc = npc_scene.instantiate()
 				npc.name = id.to_pascal_case()
 				npc.npc_data = data
 				npc.position = spawn
