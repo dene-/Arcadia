@@ -115,9 +115,14 @@ def strings(midi, layer):
     spectrum = hammer_spectrum(freq, midi, hard)
     spectrum *= (freq/np.hypot(freq, 108))**2
     spectrum *= (.57+load*.48)*h**(-.91+.26*hard)
-    spectrum *= 1+1.9*np.exp(-((freq-3100)/1440)**2)
-    spectrum *= 1+.27*np.clip((midi-52)/15, 0, 1)*np.minimum(h-1, 3)
-    spectrum[1:] *= .69
+    # Felt softens the higher modes first, with more bite on harder strikes.
+    spectrum *= 1.0/np.sqrt(1+(freq/(1250+850*hard))**4)
+    spectrum *= 1+1.08*np.exp(-((freq-1210)/335)**2)
+    # A quiet, singing second partial carries softer treble notes.
+    if len(h) > 1:
+        spectrum[1] *= 1+.65*np.clip((midi-62)/12, 0, 1)
+    spectrum[1:] *= .75
+    spectrum[1:3] *= 1 + .32*np.exp(-((midi-61)/7)**2)
     spectrum /= np.linalg.norm(spectrum)
     t = np.arange(TAIL*RATE)/RATE
     key = np.zeros_like(t)
@@ -134,28 +139,30 @@ def strings(midi, layer):
             wave = abs(amp*residue)*np.sin(angle)*np.exp(pole.real*s)
             key[:n] += wave
             if partial >= 3:
-                key[:n] += wave*(.88+hard*2.35)*np.exp(-(13+.002*f)*s)
+                key[:n] += wave*(.45+hard*1.35)*np.exp(-(21+.002*f)*s)
     # Weak quadratic tension modulation produces sum and difference components.
     # Limit it to the lower registers and band-limit before squaring.
     if midi < 65:
         low = signal.sosfilt(signal.butter(4, 4200, fs=RATE, output="sos"), key)
         tension = signal.sosfilt(signal.butter(2, 190, btype="high", fs=RATE, output="sos"), low*low)
         key += .061*hard*min(1, (65-midi)/18)*tension
-    key *= (1-np.exp(-240*t))*np.minimum(1, (TAIL-t)*2)
+    key *= (1-np.exp(-365*t))*np.minimum(1, (TAIL-t)*2)
+    # Separate the rapid drop in radiated energy from the quieter aftersound.
+    key *= .40 + .60*np.exp(-6.3*t)
     key /= np.std(key[:RATE//4])
     random = np.random.default_rng(midi+1042)
     # A short contact pulse drives the board before the note develops.
     pulse = np.hanning(round(RATE*(.0011-.00065*hard)))
     knock = np.convolve(board(2), pulse/pulse.sum())
-    key[:len(knock)] += knock*(2.8+hard*2.9)
+    key[:len(knock)] += knock*(2.5+hard*2.35)
     s = t[:RATE//5]
     wood = signal.sosfilt(signal.butter(2, [95, 490], fs=RATE, btype="bandpass", output="sos"),
                           random.normal(size=len(s)))
     contact = np.maximum(0, s-.008)
-    key[:len(s)] += wood*3.7*(1-np.exp(-430*contact))*np.exp(-57*contact)
+    key[:len(s)] += wood*3.1*(1-np.exp(-430*contact))*np.exp(-57*contact)
     # Felt and key bed couple a short, non-pitched transient to the case.
     felt = signal.lfilter([.3], [1, -.7], random.normal(size=len(s)))
-    key[:len(s)] += felt*(.62+hard*.79)*np.exp(-152*s)
+    key[:len(s)] += felt*(.49+hard*.60)*np.exp(-152*s)
     key[:32] *= np.linspace(0, 1, 32)
     return key.astype(np.float32)
 
@@ -234,6 +241,12 @@ def strike(out, when, midi, weight, duration, loop, pedal_up=None):
     mono *= 1-.17*np.clip((midi-66)/18, 0, 1)
     pan = np.clip((midi-60)*.015, -.48, .48)
     stereo = mono[:, None]*np.sqrt([1-pan, 1+pan])
+    # Two spaced microphones see a different path from each part of the bridge.
+    # Bound the delay for high keys so the fundamental survives a mono fold.
+    hz = scale(midi)[0]
+    delay = round(RATE*min(.0006, .32/hz))
+    stereo[delay:, 0] = stereo[:-delay, 0].copy()
+    stereo[:delay, 0] = 0
     start = int(when*RATE)
     if loop:
         start %= len(out)
@@ -248,19 +261,24 @@ def room(out, loop, wet=.34):
     random = np.random.default_rng(1168)
     for ch in range(2):
         dry = out[:, ch].copy()
-        t = np.arange(RATE*3)/RATE
-        ir = random.normal(size=len(t))*np.exp(-t/.56)
-        ir[:760] = 0
-        ir = signal.lfilter([.68], [1, -.32], ir)
-        ir *= 1.28*wet/np.linalg.norm(ir)
-        for delay, gain in [(.008, .16), (.014, -.11), (.027, .09)]:
+        t = np.arange(RATE*5)/RATE
+        ir = random.normal(size=len(t))*np.exp(-t/.86)
+        ir *= 1-np.exp(-35*np.maximum(0, t-.022))
+        ir = signal.sosfilt(signal.butter(2, [205, 2600], btype="bandpass", fs=RATE, output="sos"), ir)
+        ir *= .70*wet/np.linalg.norm(ir)
+        for delay, gain in [(.008, .21), (.014, -.15), (.027, .14), (.055, -.12)]:
             ir[round(RATE*(delay+random.uniform(0, .003)))] += gain
         panel = board(ch)
-        ir[:len(panel)] += .32*panel
+        ir[:len(panel)] += .21*panel
         tail = signal.oaconvolve(dry, ir)
         out[:, ch] += tail[:len(out)]
         if loop:
             out[:len(tail)-len(out), ch] += tail[len(out):]
+    # A distant, dark microphone perspective. Preserve the upper register
+    # while rolling off the brittle band above it, including action noise.
+    sos = signal.butter(5, 2480, fs=RATE, output="sos")
+    prefix = out[-1024:] if loop else np.zeros((1024, 2))
+    out[:] = signal.sosfilt(sos, np.vstack((prefix, out)), axis=0)[1024:]
     out *= min(.89/abs(out).max(), .14/out.std())
     out[:160] *= np.linspace(0, 1, 160)[:, None]
     out[-160:] *= np.linspace(1, 0, 160)[:, None]

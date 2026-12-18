@@ -3,7 +3,7 @@ import unittest
 
 import numpy as np
 
-from piano import RATE, coupled_modes, mobility, scale, strike, strings
+from piano import RATE, coupled_modes, mobility, room, scale, strike, strings
 
 
 class PianoTest(unittest.TestCase):
@@ -71,6 +71,22 @@ class PianoTest(unittest.TestCase):
         strike(wet, 0, 57, .54, 1.5, False, .35)
         self.assertGreater(wet[RATE:RATE+500].std(), .01)
         np.testing.assert_allclose(dry[RATE:RATE+500], wet[RATE:RATE+500], atol=1e-5)
+
+    def test_soft_notes_keep_a_dark_attack_and_audible_stereo_tail(self):
+        for midi in (57, 62, 67, 76):
+            audio = np.zeros((5*RATE, 2))
+            strike(audio, 0, midi, .54, 1.1, False, 2.1)
+            room(audio, False, .46)
+            attack = audio[:RATE//4]
+            energy = (abs(np.fft.rfft(attack, axis=0))**2).sum(axis=1)
+            # Guard against the previous bright 3 kHz peak and excessive dulling.
+            brilliance = energy[500:1000].sum()/energy.sum()
+            self.assertLess(brilliance, .002)
+            self.assertGreater(brilliance, .00001)
+            self.assertLess(np.corrcoef(attack.T)[0, 1], .75)
+            self.assertGreater(attack.mean(axis=1).std(), .45*attack.std())
+            tail = audio[3*RATE:4*RATE].std()/attack.std()
+            self.assertTrue(.005 < tail < .06)
 
     def test_loop_tail_matches_uninterrupted_note(self):
         ref = np.zeros((5*RATE, 2))
