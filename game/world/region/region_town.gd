@@ -148,7 +148,7 @@ func build(parent: Node2D, spawn_actors: bool, layout: RegionLayout) -> void:
 			else:
 				RegionArt.actor_preview(parent, data, spawn, id)
 	_square(parent)
-	_farm(parent)
+	_farm(parent, layout)
 	_gardens(parent)
 	_public_buildings(parent)
 	_outbuildings(parent)
@@ -157,7 +157,6 @@ func build(parent: Node2D, spawn_actors: bool, layout: RegionLayout) -> void:
 	_churchyard(parent)
 	_trees(parent)
 	_fences(parent, layout)
-	_greenery(parent, layout)
 
 func _house(parent: Node2D, foot: Vector2, index: int, layout: RegionLayout) -> void:
 	var home: Dictionary = RegionLayout.HOMES[index]
@@ -272,7 +271,7 @@ func _gardens(parent: Node2D) -> void:
 					crop = 4 + absi(hash(Vector2i(x, y))) % 4
 				crops.set_cell(Vector2i(x, y), 0, Vector2i(56 + crop, 29))
 
-func _farm(parent: Node2D) -> void:
+func _farm(parent: Node2D, layout: RegionLayout) -> void:
 	var mill := AnimatedSprite2D.new()
 	mill.centered = false
 	mill.position = Vector2(424, -48)
@@ -310,7 +309,9 @@ func _farm(parent: Node2D) -> void:
 	for y: int in range(13, 46):
 		if y % 9 in [0, 1, 5]:
 			continue
-		var bank: int = RegionLayout.river_left_at(y)
+		var bank: int = layout.river_left_at(y)
+		if bank >= RegionLayout.BOUNDS.end.x:
+			continue
 		var foot := Vector2((bank - 1) * 8 - y % 5, y * 8)
 		art.cover(parent, "reeds" if y % 3 else "cattail", foot, y % 2 == 0)
 
@@ -407,7 +408,7 @@ func _fences(parent: Node2D, layout: RegionLayout) -> void:
 		for x: int in range(ring.get_center().x - 1, ring.get_center().x + 1):
 			cells.erase(Vector2i(x, last.y))
 	for cell: Vector2i in cells.keys():
-		if cell.x >= RegionLayout.river_left_at(cell.y) - 2 or layout.roads.has(cell):
+		if cell.x >= layout.river_left_at(cell.y) - 2 or layout.is_road(cell):
 			cells.erase(cell)
 	art.fence(parent, cells)
 	# Broken hedgerows along plot lines, with gaps at rails that form gates.
@@ -442,45 +443,6 @@ func _gate_markers(parent: Node2D, cells: Dictionary[Vector2i, bool]) -> void:
 func _on_road(layout: RegionLayout, cell: Vector2i) -> bool:
 	for y: int in range(-1, 2):
 		for x: int in range(-1, 2):
-			if layout.roads.has(cell + Vector2i(x, y)):
+			if layout.is_road(cell + Vector2i(x, y)):
 				return true
-	return false
-
-# Small patches of grass and flowers break up the open lawns between houses. The town
-# is authored, so its planting uses a fixed generator rather than the region seed.
-func _greenery(parent: Node2D, layout: RegionLayout) -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7151
-	var names: Array[String] = ["sprouts", "sprouts", "weeds", "flower_red", "flower_purple",
-		"flower_white", "flowers", "daisy", "weeds", "reeds"]
-	var stone: Dictionary[Vector2i, bool] = {}
-	for cell: Vector2i in layout.stone:
-		stone[cell] = true
-	var town := RegionLayout.TOWN
-	for y: int in range(town.position.y + 2, town.end.y - 1):
-		for x: int in range(town.position.x + 2, town.end.x - 1):
-			if rng.randf() > 0.041:
-				continue
-			var first: String = names[rng.randi() % names.size()]
-			for index: int in range(rng.randi_range(2, 5)):
-				var cell := Vector2i(x + rng.randi_range(-2, 2), y + rng.randi_range(-1, 1))
-				if _on_road(layout, cell) or stone.has(cell) or FIELD.grow(1).has_point(cell) \
-					or _in_garden(cell):
-					continue
-				if _near_home(cell) or cell.x >= RegionLayout.river_left_at(cell.y) - 3:
-					continue
-				var plant: String = first if rng.randf() < 0.7 else names[rng.randi() % names.size()]
-				art.cover(parent, plant, Vector2(cell * 8) + Vector2(4, 8), rng.randf() < 0.5)
-
-func _near_home(cell: Vector2i) -> bool:
-	for home: Dictionary in RegionLayout.HOMES:
-		var offset: Vector2i = cell - home.cell
-		if absi(offset.x) <= 4 and offset.y >= -5 and offset.y <= 1:
-			return true
-	return false
-
-func _in_garden(cell: Vector2i) -> bool:
-	for garden: Rect2i in GARDENS:
-		if garden.grow(1).has_point(cell):
-			return true
 	return false

@@ -3,7 +3,7 @@ extends "res://tests/test_case.gd"
 func test_surface_precedence_and_weather() -> void:
 	var area := Soundscape.new()
 	area.layout = RegionLayout.new()
-	var bridge := Vector2(RegionLayout.river_left_at(4) * 8, 32)
+	var bridge := Vector2(RegionLayout.BRIDGES[4] * 8, 32)
 	area.sky.weather = "downpour"
 	assert_eq(area.surface(bridge, &"outdoors"), "bridge")
 	assert_eq(area.surface(Vector2.ZERO, &"outdoors"), "mud")
@@ -12,8 +12,12 @@ func test_surface_precedence_and_weather() -> void:
 	area.sky.weather = "clear"
 	area.sky.season = "autumn"
 	assert_eq(area.surface(Vector2.ZERO, &"outdoors"), "leaves")
-	area.layout.roads[Vector2i.ZERO] = true
+	var region: Node = load("res://game/world/scenes/region.tscn").instantiate()
+	area.layout.bind(region)
+	region.get_node("Cobbles").erase_cell(Vector2i.ZERO)
+	region.get_node("Paths").set_cell(Vector2i.ZERO, 0, Vector2i(1, 4))
 	assert_eq(area.surface(Vector2.ZERO, &"outdoors"), "dirt")
+	region.free()
 
 func test_occupied_market_and_night_change_score() -> void:
 	var area := Soundscape.new()
@@ -29,12 +33,14 @@ func test_occupied_market_and_night_change_score() -> void:
 func test_wilderness_score_follows_landmarks_and_wetland() -> void:
 	var area := Soundscape.new()
 	area.layout = RegionLayout.new()
-	area.layout.generate(1)
+	var region: Node = load("res://game/world/scenes/region.tscn").instantiate()
+	area.layout.bind(region)
 	for id: StringName in [&"low_barrow", &"lost_choir", &"rush_graves", &"wolf_crag"]:
 		var point := area.layout.sites[id].position_for(&"visit")
 		var expected := {"low_barrow": "cemetery", "lost_choir": "stones",
 			"rush_graves": "mire", "wolf_crag": "woods"}
 		assert_eq(area.theme(point, &"outdoors"), expected[id])
+	region.free()
 
 func test_mixer_routes_and_imported_loops() -> void:
 	for bus: StringName in AudioMix.BUSES:

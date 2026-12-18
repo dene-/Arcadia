@@ -1,8 +1,8 @@
 # Rekala region
 
-The main scene builds a 432 × 340 tile region (3,456 × 2,720 pixels). Rekala has 33 residents in twelve households. Follow the high street through the workshops, inn and market to the river. The northern lane serves the orchard and mill. The southern lane runs past the school, cemetery and strip fields. The layout draws on the lanes, enclosed house plots and cultivation ridges recorded at [Onley](https://historicengland.org.uk/listing/the-list/list-entry/1003900). Five arched stone bridges connect the woodland routes across the river. Outer trails connect the northern crags, southern farms, eastern ruins and reed beds. The region has 40 named destinations and 86 enemies. Raider patrols watch the gate approaches. Wolves and wargs shelter among the trees. Bats, skeletons and zombies lurk near abandoned workshops, barrows and reed beds. Five peaceful sites have jade dials. The closest encounter is along the west road outside the fence. Monsters retain their existing restart behavior.
+The main scene uses a 432 × 340 tile region (3,456 × 2,720 pixels). Rekala has 33 residents in twelve households. Follow the high street through the workshops, inn and market to the river. The northern lane serves the orchard and mill. The southern lane runs past the school, cemetery and strip fields. The layout draws on the lanes, enclosed house plots and cultivation ridges recorded at [Onley](https://historicengland.org.uk/listing/the-list/list-entry/1003900). Five arched stone bridges connect the woodland routes across the river. Outer trails connect the northern crags, southern farms, eastern ruins and reed beds. The region has 40 named destinations and 86 enemies. Raider patrols watch the gate approaches. Wolves and wargs shelter among the trees. Bats, skeletons and zombies lurk near abandoned workshops, barrows and reed beds. Five peaceful sites have jade dials. The closest encounter is along the west road outside the fence. Monsters retain their existing restart behavior.
 
-The first game launch assigns `world.region_seed` in `user://npc_world_v2.json`. Subsequent launches recreate the same tree, ground-detail and enemy placements. Rocks, fallen wood, undergrowth and bank reeds come from a separate generator seeded from the same value, so adding them did not move existing trees or enemies. Town buildings, roads, crossings, fences and encounter landmarks are authored coordinates, independent of the seed. Named NPC IDs and persistent deaths are preserved. Older saves gain a seed without resetting their memories. The existing explicit world reset also clears the seed; do not delete a save just to change the scenery.
+All saves use the same painted map, scenery and enemy rosters. The existing `world.region_seed` still supports population, interiors and weather. Editing the terrain requires no save reset.
 
 ## Finding treasure
 
@@ -19,7 +19,7 @@ Each chest heals the player and grants one heart shard. Every four shards perman
 
 ## Wilderness quest targets
 
-`RegionLayout.generate()` builds `layout.sites` before actors spawn. Each entry has a stable ID, display title, theme, center, objective anchors and guard roster. For example, a future quest can send the player to search Lost Choir using these lookups.
+`RegionLayout._init()` builds `layout.sites` before actors spawn. Each entry has a stable ID, display title, theme, center, objective anchors and guard roster. For example, a future quest can send the player to search Lost Choir using these lookups.
 
 ```gdscript
 var site: RegionLayout.Site = layout.sites[&"lost_choir"]
@@ -27,7 +27,7 @@ var destination: Vector2 = site.position_for(&"search")
 var guards: Dictionary[StringName, StringName] = site.roster
 ```
 
-- Store the site ID and role (`visit`, `search` or `escort`). Anchors are cells. `position_for` returns outdoor pixels. Resolve locations against the generated layout for the current save.
+- Store the site ID and role (`visit`, `search` or `escort`). Anchors are cells. `position_for` returns outdoor pixels. Resolve locations against the active world layout.
 - For a specific guard, store the site ID and local slot. The roster maps each slot to its species. Runtime enemies carry matching `site_id`, `slot` and `species` metadata. The roster describes initial spawns and stays unchanged after deaths. A future quest tracker can subscribe to the matched actor’s `died` signal. Enemy node names and display titles can change.
 - A short spur connects each destination to the nearest trail. Keep the final approach grassy and all three anchors clear. Preserve existing IDs and slot assignments when adding sites.
 - The five new species share the melee AI and have individual movement, detection and attack timing resources. They have no drop tables yet. Quest generation, acceptance, rewards and progress persistence remain future work.
@@ -54,12 +54,12 @@ The importer copies selected original sheets to ignored `assets/art/world_packs/
 
 ## Editing and extension
 
-- `game/world/region/region_layout.gd`: pure seeded placement, fixed town homes, roads, dooryards, clearings, forest props/ground cover and reserved space. Coordinates are terrain cells, eight pixels each. `is_swamp` is the wetland outline shared by terrain and tree species.
-- `wilderness_paths.gd` lays out branching routes using cubic curves. `passage` reserves walkable space through the trees, `roads` contains bare earth at gates and crossings, and `tracks` sets the strength of the worn grass between them. The last five cells of each spur fade into a clearing.
-- `region_terrain.gd` builds the ground, paths, market cobbles, animated shores, wetland, bridges and boundary collision. Each bridge has three walkable rows between the parapets. The river barrier closes the arches.
+- Open `game/world/scenes/region.tscn` to paint Ground, Paths, Cobbles, WetGrass, River and GroundDetails. Save the scene to update every instance. The World scene also exposes these children for local overrides. Use one editing location per layer because an override stores the entire layer.
+- `game/world/region/region_layout.gd` holds landmarks, encounter rosters and bridge locations. Surface queries read the painted layers. `game/resources/world/rekala_scenery.tres` stores trees, details, props and ground cover in eight-pixel cells.
+- The River tileset carries water collision. Use the walkable alternative under the three rows of each bridge deck. If moving a crossing, also move its entry in `RegionLayout.BRIDGES` and restore solid water under the old deck.
 - `region_town.gd` places buildings, trade signs, yards, stalls and residents. Kitchen plots have gates, while the grain strips follow the slope in the open. Roads cut gaps in the fences. Keep household doors clear for interior transitions and NPC spawns.
 - `region_art.gd`: cached atlas textures and the named prop catalog (`PROPS`: sheet, region, collision footprint; `GROUND_COVER`: sheet, region). Every region is whole 8 px cells around one complete sprite; footprints are in sprite-local pixels and art and collision share the footprint's bottom-centre as their origin. `prop()` registers outdoor silhouettes with the atmosphere and can mirror a prop around its footprint. Standalone props use the pack's supplied shadows. Trees sort at their feet and collide at their trunks; the windmill uses a polygon matching its base. Ground cover draws below actors and never collides.
-- `rekala_region.gd`: scene composition and save integration. Trees vary by region and orientation. `wilderness_site.gd` arranges landmark props and plants around through routes. Generated nodes appear beneath `World/Region` in the Remote tree.
+- `rekala_region.gd` adds bridges, scenery, actors, lighting and gameplay services under the existing Region node when the world opens. Reopen World to refresh those placements after changing the map.
 - `game/world/life/town_cemetery.gd` owns the reserved grave plots, headstones and name labels. Keep the six columns of plots accessible from the east gate.
 
 ### Village artwork
@@ -67,13 +67,13 @@ The importer copies selected original sheets to ignored `assets/art/world_packs/
 The original village atlases live in `assets/art/tilesets/towns/`. The pack still supplies the forest and orchard trees, well, windmill, tools and shop signs.
 
 - `rekala.png` contains 18 building exteriors in three rows of six 96 × 72 frames. Each building's zero-based `art` slot selects a frame. Its bottom centre sits on the door, and its collision width is `40 + 8 × extra` pixels. Below the exteriors are the stalls, props, crops, fences and shadows. Rail tiles start at pixel (0, 248) and use the four connection bits in `RegionArt.fence`. The original modular cottage patterns remain available separately in `game/resources/world/`.
-- `lanes.png` uses 12 columns of 8 × 8 cells. Dirt, cobbles and soil begin at rows 0, 5 and 10. Each surface has four rows ordered by `RegionTerrain.MASKS` and one row of interior variants. Grass fills row 15. Paths extend under cobbles to avoid grass seams at the market.
-- `undergrowth.png` adds ground detail below the moving plants and shadows. Rows 0–9 have eight variants per surface, rows 10–13 contain 16 px flower and fern patches, and row 14 is for the market. `RegionTerrain` samples the region seed independently so adding ground cover leaves the saved layout and encounters intact.
+- `lanes.png` uses 12 columns of 8 × 8 cells. Dirt, cobbles and soil begin at rows 0, 5 and 10. Each surface has four rows of edge tiles and one row of interior variants. Grass fills row 15. Paths extend under cobbles to avoid grass seams at the market.
+- `undergrowth.png` adds ground detail below the moving plants and shadows. Rows 0–9 have eight variants per surface, rows 10–13 contain 16 px flower and fern patches, and row 14 is for the market.
 - `homesteads.png` supplies room framing, floors, textiles, windows, hearths and furniture. The renderer combines these with the pack’s trade equipment, plants, pictures and smaller props. Interior art uses the same bottom-centre pivot as the village exteriors.
 
-Select the World node in the editor to change `Preview Seed` and click **Rebuild region preview**. Editor previews show static NPC and enemy sprites without AI, physics, provider calls or access to the player save. Runtime actors spawn when the game runs; enemies are named `Enemy00`, `Enemy01`, etc. beneath `World/Region` in the Remote tree. The runtime seed comes from the save, not the preview setting. New landmarks should reserve their footprint before the tree pass and connect to the road graph. Keep saved landmark positions stable when extending a released world.
+Editor previews show static NPC and enemy sprites without AI, provider calls or access to the player save. Runtime enemies are named `Enemy00`, `Enemy01`, etc. beneath `World/Region` in the Remote tree.
 
-Homes and the school have interiors. Barns and stores are exterior scenery. Enemy movement still uses the existing local chasing/roaming behavior; this change supplies clear encounters and routes, not a new navigation system. Forest placements are procedural; town layout and route topology are authored.
+Homes and the school have interiors. Barns and stores are exterior scenery.
 
 ### Pixel grid and lighting
 

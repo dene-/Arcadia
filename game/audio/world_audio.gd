@@ -223,7 +223,7 @@ func _update_mix(delta: float) -> void:
 func _exterior(delta: float, point: Vector2, wanted: Dictionary) -> void:
 	var cell := Vector2i((point / 8).floor())
 	if wanted.has("water"):
-		var river_x := (RegionLayout.river_left_at(cell.y) + 4) * 8.0
+		var river_x := (area.layout.river_left_at(cell.y) + 4) * 8.0
 		_pan(&"water", river_x - point.x)
 	if wanted.has("mill"):
 		_pan(&"mill", Soundscape.MILL.x - point.x)
@@ -247,7 +247,7 @@ func _exterior(delta: float, point: Vector2, wanted: Dictionary) -> void:
 		# Anchor a call to a nearby treetop when the generated forest is in range.
 		var best := 48.0 * 48.0
 		var perch := origin
-		for tree: Dictionary in area.layout.trees:
+		for tree: Dictionary in RegionLayout.SCENERY.trees:
 			var spot := Vector2(tree.cell * 8)
 			var distance := spot.distance_squared_to(origin)
 			if distance < best:

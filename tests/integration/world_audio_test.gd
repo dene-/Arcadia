@@ -53,7 +53,7 @@ func _run() -> void:
 		if channel.bus == &"FarWorld":
 			filtered = true
 	_check(filtered, "Missing distance filter")
-	var river := Vector2(RegionLayout.river_left_at(4)*8, 32)
+	var river := Vector2(RegionLayout.BRIDGES[4]*8, 32)
 	var panner := AudioServer.get_bus_effect(AudioServer.get_bus_index("water"), 0) as AudioEffectPanner
 	mix._exterior(.1, river, {"water": -20})
 	_check(panner.pan > 0, "River should sound to the right of west bank")

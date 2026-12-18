@@ -26,23 +26,22 @@ func surface(point: Vector2, space: StringName) -> String:
 	var cell := Vector2i((point / 8).floor())
 	if layout.is_bridge(cell):
 		return "bridge"
-	if cell in layout.stone:
+	if layout.is_stone(cell):
 		return "stone"
 	if sky.weather in ["snow", "blizzard"]:
 		return "snow"
-	if RegionLayout.is_swamp(cell) and not layout.roads.has(cell):
+	if layout.is_swamp(cell) and not layout.is_road(cell):
 		return "swamp"
 	if sky.weather in ["rain", "downpour"]:
 		return "mud"
-	for field: Rect2i in [RegionTown.FIELD] + RegionTown.GARDENS:
-		if field.has_point(cell):
-			return "soil"
-	if layout.roads.has(cell):
+	if layout.is_soil(cell):
+		return "soil"
+	if layout.is_road(cell):
 		return "dirt"
 	return "leaves" if sky.season == "autumn" else "grass"
 
 func _river_distance(cell: Vector2i) -> int:
-	return maxi(0, absi(cell.x - RegionLayout.river_left_at(cell.y) - 4) - 4)
+	return layout.water_distance(cell, 17) if layout != null else 17
 
 func theme(point: Vector2, space: StringName) -> String:
 	var room := room_for(space)
@@ -53,7 +52,7 @@ func theme(point: Vector2, space: StringName) -> String:
 		return "cemetery"
 	if _river_distance(cell) <= 5:
 		return "river"
-	if RegionLayout.is_swamp(cell):
+	if layout != null and layout.is_swamp(cell):
 		return "mire"
 	if RegionTown.FIELD.has_point(cell) or RegionLayout.TOWN.grow(10).has_point(cell) \
 			and not RegionLayout.TOWN.has_point(cell):
@@ -94,7 +93,7 @@ func ambience(point: Vector2, space: StringName) -> Dictionary:
 	var mill := point.distance_to(MILL)
 	if mill < 140:
 		layers.mill = -19 - mill * 0.15
-	if RegionLayout.is_swamp(cell):
+	if layout != null and layout.is_swamp(cell):
 		layers.bog = -23
 	elif not RegionLayout.TOWN.has_point(cell):
 		layers.forest = -26 if sky.season != "autumn" else -21

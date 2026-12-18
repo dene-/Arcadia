@@ -20,6 +20,11 @@ func _run() -> void:
 	cognition.store.from_save_data(NpcMemoryStore.new().to_save_data())
 	var world: Node2D = load("res://game/world/scenes/world.tscn").instantiate()
 	world.town_life_enabled = false
+	# Simulate a saved artist edit before the world initializes.
+	var ground: TileMapLayer = world.get_node("Region/Ground")
+	var sample := Vector2i(-200, 15)
+	var paint := Vector2i((ground.get_cell_atlas_coords(sample).x + 1) % 12, 15)
+	ground.set_cell(sample, 0, paint)
 	root.add_child(world)
 	current_scene = world
 	for actor: Node in get_nodes_in_group("npc_observers") + get_nodes_in_group("enemies"):
@@ -30,10 +35,12 @@ func _run() -> void:
 	await physics_frame
 	var space: PhysicsDirectSpaceState2D = world.get_world_2d().direct_space_state
 	var failures: Array[String] = []
+	if world.get_node("Region/Ground") != ground or ground.get_cell_atlas_coords(sample) != paint:
+		failures.append("World startup replaced the painted ground")
 	if _blocked(space, RegionLayout.PLAYER_SPAWN):
 		failures.append("Player spawned inside an obstacle")
 	for row: int in RegionLayout.BRIDGES:
-		var left: int = RegionLayout.river_left_at(row)
+		var left: int = world.layout.river_left_at(row)
 		for x: int in range(left - 3, left + 13):
 			if _blocked(space, Vector2(x * 8 + 4, row * 8 + 4)):
 				failures.append("Bridge blocked at %s" % Vector2i(x, row))
@@ -48,7 +55,7 @@ func _run() -> void:
 			var spawn := Vector2(home.cell * 8) + Vector2((member % 3 - 1) * 12, 24 + member / 3 * 12)
 			if _blocked(space, spawn):
 				failures.append("NPC spawned inside obstacle: %s at %s" % [home.job, spawn])
-	if not _blocked(space, Vector2((RegionLayout.river_left_at(20) + 4) * 8, 164)):
+	if not _blocked(space, Vector2((world.layout.river_left_at(20) + 4) * 8, 164)):
 		failures.append("Missing river collision")
 	# A tree, the windmill base and the carpenter's sawhorse.
 	for point: Vector2 in [Vector2(-336, -195), Vector2(409, -60), Vector2(148, -130)]:
@@ -197,8 +204,13 @@ func _blocked(space: PhysicsDirectSpaceState2D, point: Vector2) -> bool:
 func _check_town_placement(world: Node2D, space: PhysicsDirectSpaceState2D,
 		failures: Array[String]) -> void:
 	var layout: RegionLayout = world.layout
-	var paved: Dictionary[Vector2i, bool] = layout.roads.duplicate()
-	for cell: Vector2i in layout.stone:
+	var paths: TileMapLayer = world.get_node("Region/Paths")
+	var cobbles: TileMapLayer = world.get_node("Region/Cobbles")
+	var paved: Dictionary[Vector2i, bool] = {}
+	for cell: Vector2i in paths.get_used_cells():
+		if layout.is_road(cell):
+			paved[cell] = true
+	for cell: Vector2i in cobbles.get_used_cells():
 		paved[cell] = true
 	var buildings: Array[Dictionary] = []
 	buildings.append_array(RegionLayout.HOMES)
@@ -232,8 +244,8 @@ func _check_town_placement(world: Node2D, space: PhysicsDirectSpaceState2D,
 			if owner_node is Node2D and owner_node.global_position == foot:
 				continue
 			failures.append("%s clips into the building at %s" % [owner_node.name, building.cell])
-	for cell: Vector2i in layout.roads:
-		if RegionLayout.TOWN.has_point(cell) and not dooryards.has(cell) \
+	for cell: Vector2i in paved:
+		if layout.is_road(cell) and RegionLayout.TOWN.has_point(cell) and not dooryards.has(cell) \
 			and _blocked(space, Vector2(cell * 8) + Vector2(4, 4)):
 			failures.append("Obstacle on a town street at %s" % cell)
 

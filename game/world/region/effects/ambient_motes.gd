@@ -6,6 +6,7 @@ extends Node2D
 ## world space, including across camera pans, teleports and the editor preview.
 const PATCH := 64
 const STEP := 1.0 / 16.0
+var layout: RegionLayout
 var night: float = 0.0
 var _time: float = 0.0
 var _elapsed: float = 0.0
@@ -47,8 +48,8 @@ func _pollen(patch: Vector2, variation: int) -> void:
 
 func _fireflies(patch: Vector2, variation: int) -> void:
 	var origin := patch + Vector2(variation % 56, (variation >> 8) % 56)
-	var river: int = RegionLayout.river_left_at(floori(origin.y / 8.0))
-	var bank: bool = absf(origin.x - river * 8) < 52.0
+	var cell := Vector2i((origin / 8.0).floor())
+	var bank := layout != null and layout.water_distance(cell, 7) < 7
 	if not bank and variation % 3 == 0:
 		return
 	for i: int in range(3 if bank else 2):

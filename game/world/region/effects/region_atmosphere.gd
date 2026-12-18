@@ -68,6 +68,9 @@ func _init() -> void:
 	add_child(_rain)
 	set_minute(720.0)
 
+func set_layout(layout: RegionLayout) -> void:
+	_motes.layout = layout
+
 func add_outdoor_grade() -> void:
 	_outdoor_layer = CanvasLayer.new()
 	_outdoor_layer.layer = 0
