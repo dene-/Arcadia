@@ -73,7 +73,13 @@ Wake context includes its cause and expires after five game minutes, 30 real sec
 
 Merchants and households share the `TownEconomy` market. Raw harvests settle before processing and baking. Low stock raises prices, and a surplus lowers them. A rotating adult shopper can buy food and put it in the household pantry. Actual arrival triggers the purchase. Settlement uses stored portions first and rotates which family has first access to scarce goods. A trusted neighbor with spare food may give a portion when the two residents meet. The economy models NPC transactions, with no player inventory purchases.
 
-A season lasts seven game days. `TownClimate` derives a weather front every four game hours from the map seed and clock. Rain and snow interrupt outdoor leisure and outdoor trades at the next planning decision. Lessons and patrols continue. Cold weather adds scarves, night travelers carry lanterns and outdoor precipitation uses native pixels. In winter families also buy firewood. A household that lacks food or winter fuel may have an ill member the next day. They rest while an available adult can fetch medicine at the market.
+The HUD shows the season alongside the absolute day and time. Spring starts on day 1, summer on day 8, autumn on day 15 and winter on day 22. The cycle repeats every 28 days. `TownClimate` derives four-hour fronts from the map seed and absolute time. Loading a save preserves the weather without storing another clock. Seasonal daylight drives shadows, lamps and window light. Vegetation changes colour, with a persistent frosty palette in winter.
+
+Fog can form before dawn. Summer afternoons can bring heatwaves and winter snow can turn into a blizzard. Rain, downpours, heatwaves and snow prompt residents to reconsider outdoor work and leisure. Lessons and patrols continue. Cold weather adds scarves and night travellers carry lanterns.
+
+Fog and blizzards reduce outdoor sight to 45% of normal range. Downpours reduce it to 70%. Downpours and blizzards also reduce outdoor hearing to 60%. These limits apply before identifying witnesses and recording sightings. Awake residents share their local climate view with dialogue and decisions. Indoors they know the calendar and can hear rain or strong wind, but cannot describe the sky. Ask about weather or the season in offline conversation. Neighbours can also discuss conditions during small talk.
+
+In winter families also buy firewood. A household that lacks food or winter fuel may have an ill member the next day. They rest while an available adult can fetch medicine at the market.
 
 ## Social decisions and knowledge
 

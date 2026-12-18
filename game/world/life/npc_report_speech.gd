@@ -67,7 +67,7 @@ func audible(speaker: BaseNpc) -> bool:
 	for player: Node in speaker.get_tree().get_nodes_in_group(&"players"):
 		if player is BasePlayer and player.world_space == speaker.world_space \
 				and speaker.global_position.distance_to(player.global_position) \
-					<= speaker.npc_data.hearing_radius:
+					<= NpcPerception.hearing_range(speaker):
 			return true
 	return false
 

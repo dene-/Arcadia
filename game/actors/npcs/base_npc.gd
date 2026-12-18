@@ -38,6 +38,7 @@ var patrol_target: Vector2 = Vector2.ZERO
 var current_move_direction: Vector2 = Vector2.ZERO
 var state_time_remaining: float = 0.0
 var daily_routine: NpcDailyRoutine
+var local_climate: Dictionary = {}
 var life_context: Dictionary = {}
 var life_revision: int = 0
 var alert_response := NpcAlertResponse.new()
@@ -213,6 +214,9 @@ func _context_facts(participants: Array[String]) -> Dictionary:
 	var minute: float = float(facts.get("world_minute", 0.0))
 	facts.physical_state = "injured" if health < max_health else "well"
 	facts.sensory_cues = []
+	if not local_climate.is_empty() and not _sleeping and npc_data.perception_enabled:
+		facts.climate = TownClimate.perceived(local_climate, world_space == &"outdoors",
+			npc_data.hearing_radius > 0.0)
 	facts.player_identity = preload("res://game/resources/actors/player_data.tres").social_identity()
 	facts.relationships = {}
 	var activity: String = String(state_machine.get_current_state_name())

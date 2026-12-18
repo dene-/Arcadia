@@ -1,5 +1,7 @@
 shader_type canvas_item;
 
+#include "res://game/world/region/effects/foliage.gdshaderinc"
+
 uniform float amplitude = 1.5;
 uniform bool field = false;
 varying vec2 position_px;
@@ -35,5 +37,5 @@ void fragment() {
 		if (!field) { discard; }
 		sample_uv = UV;
 	}
-	COLOR = texture(TEXTURE, sample_uv) * tint;
+	COLOR = foliage(texture(TEXTURE, sample_uv)) * tint;
 }

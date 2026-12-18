@@ -144,7 +144,7 @@ func _hear(id: String, source: BaseActor) -> void:
 func _accept_surrender(player: BasePlayer) -> void:
 	for guard: BaseNpc in get_tree().get_nodes_in_group(&"town_guards"):
 		if guard.health <= 0 or guard.world_space != player.world_space \
-			or guard.global_position.distance_to(player.global_position) > guard.npc_data.hearing_radius:
+			or guard.global_position.distance_to(player.global_position) > NpcPerception.hearing_range(guard):
 			continue
 		var id: String = String(guard.get_npc_profile().npc_id)
 		if life.save_game.justice.surrender(id, "player", life.save_game.life.minute):

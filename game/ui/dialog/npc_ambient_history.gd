@@ -13,7 +13,7 @@ func record(speaker: BaseNpc, text: String, observers: Array[Node]) -> void:
 	var minute: float = float(speaker.life_context.get("world_minute", 0.0))
 	for observer: BaseNpc in observers:
 		if observer.health <= 0 or observer.is_sleeping() or observer.world_space != speaker.world_space \
-			or observer.global_position.distance_to(speaker.global_position) > observer.npc_data.hearing_radius:
+			or observer.global_position.distance_to(speaker.global_position) > NpcPerception.hearing_range(observer):
 			continue
 		var id: String = String(observer.get_npc_profile().npc_id)
 		var entries: Array = (_heard.get(id, []) as Array).filter(func(entry: Dictionary) -> bool:

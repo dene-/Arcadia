@@ -19,7 +19,7 @@ const DECISION: StringName = &"decision"
 ## Facts every consumer sees: identity and voice, the clock, what the resident is doing and
 ## where, its own condition, feelings, grief and commitments, kin, neighbors (public facts
 ## only) and its relationships to the consumer's participants.
-const SHARED_KEYS: Array[String] = ["world_time", "world_minute", "world_space", "location",
+const SHARED_KEYS: Array[String] = ["climate", "world_time", "world_minute", "world_space", "location",
 	"activity", "interrupted_activity", "destination", "traveling", "sleeping", "recently_awakened",
 	"wake_reason", "alert_phase", "physical_state", "sensory_cues", "current_task", "personality",
 	"safety_response", "condition", "emotion_causes", "personal_concerns", "open_commitments",

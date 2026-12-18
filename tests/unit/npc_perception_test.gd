@@ -127,3 +127,18 @@ func test_reaction_bubble_is_temporary_and_cooldown_blocks_repeated_speech() -> 
 	assert_false(bubble.visible)
 	npc.health = 0
 	assert_false(npc.show_spoken_reaction("Too late."))
+
+func test_bad_weather_limits_identification_and_sound_only_outdoors() -> void:
+	var observer: Observer = _actor(Vector2.ZERO)
+	var victim: Observer = _actor(Vector2(30, 0))
+	observer.npc_data.vision_radius = 40
+	observer.npc_data.hearing_radius = 40
+	observer.local_climate = {"weather": "fog"}
+	var heard: Dictionary = NpcPerception.observe(observer, victim, null, false)
+	assert_eq(heard.sense, "hearing")
+	assert_true(heard.participants.is_empty())
+	observer.local_climate.weather = "blizzard"
+	assert_true(NpcPerception.observe(observer, victim, null, false).is_empty())
+	observer.world_space = &"home"
+	victim.world_space = &"home"
+	assert_eq(NpcPerception.observe(observer, victim, null, false).sense, "sight")

@@ -142,6 +142,21 @@ func _check_interior(view: SubViewport, scene: Node2D, sky: RegionAtmosphere) ->
 			if flicker.get_data() == reference.get_data():
 				_failures.append("Indoor firelight stayed frozen")
 			await _check_scales(view, flicker, "moving flames")
+	var winter: float = 21 * 1440.0 + 720.0
+	sky.set_minute(winter, lights, "blizzard")
+	if sky._rain.visible or sky._motes.visible:
+		_failures.append("Weather crossed the threshold")
+	for weather: String in ["blizzard", "downpour", "fog"]:
+		sky.set_minute(winter, null, weather)
+		sky._rain.set_process(false)
+		if not sky._rain.visible or sky._motes.visible:
+			_failures.append("Incorrect outdoor particles during " + weather)
+		var frame: Image = await _capture(view, 1)
+		await _check_scales(view, frame, weather)
+		sky._rain._process(0.5)
+		var moved: Image = await _capture(view, 1)
+		if moved.get_data() == frame.get_data():
+			_failures.append("Frozen precipitation during " + weather)
 	sky.set_minute(720.0)
 	room.free()
 

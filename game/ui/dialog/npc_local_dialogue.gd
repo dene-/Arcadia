@@ -116,6 +116,54 @@ static func _news(world: NpcWorldSave, id: String) -> Array:
 			"Ask around the square. I've no news today.", "I haven't heard anything I'd pass on."]
 	return result
 
+static func _climate(world: NpcWorldSave, request: Dictionary) -> Dictionary:
+	var context: Dictionary = request.get("context", {})
+	if context.has("climate"):
+		return context.climate
+	var sky: Dictionary = TownClimate.at(world.region_seed, world.life.minute)
+	return {"season": sky.season, "day": sky.day}
+
+static func _weather_lines(view: Dictionary, job: String) -> Array:
+	var lines: Array = TownClimate.lines(view)
+	var weather: String = view.get("weather", view.get("sound", ""))
+	if weather in ["rain", "downpour"]:
+		match job:
+			"farmer", "farmhand":
+				lines.append("A little rain helps. Too much washes the seed away.")
+			"miller", "baker":
+				lines.append("One leak in the roof and the flour's ruined.")
+			"dyer", "weaver", "tailor":
+				lines.append("How am I to dry cloth in this rain?")
+	elif weather in ["fog", "blizzard"] and job == "guard":
+		lines.append("I have to get close to make out a face.")
+	elif weather == "heatwave" and job in ["blacksmith", "baker", "cooker"]:
+		lines.append("Imagine standing by a fire in this heat.")
+	elif weather == "snow" and job == "child":
+		lines.append("Do you think it'll stick enough to make a snowball?")
+	return lines
+
+static func _season_lines(view: Dictionary, job: String) -> Array:
+	var index: int = TownClimate.SEASONS.find(view.season)
+	var lines: Array = [
+		["Spring mud takes a boot clean off.", "I like the first green of spring."],
+		["I love these long summer evenings.", "In summer I do my errands early."],
+		["Autumn's the time to lay in wood.", "I like the copper leaves in autumn."],
+		["Winter days are over in a blink.", "A warm hearth is worth a lot in winter."]
+	][index].duplicate()
+	var trades: Dictionary = {
+		"farmer": ["Time to sow.", "I watch for dry soil.", "Time to bring the crop in.",
+			"Winter gives me time to mend tools."],
+		"guard": ["Mud makes for a slow round.", "Long days make the watch easier.",
+			"I need a lamp earlier now.", "I keep moving to warm my toes."],
+		"child": ["I like hunting for shoots.", "More daylight to play in!",
+			"I like to crunch the leaves.", "I wish I had a sled."]
+	}
+	if trades.has(job):
+		lines.append(trades[job][index])
+	if view.day == TownClimate.DAYS_PER_SEASON:
+		lines.append("Tomorrow's the first day of %s." % TownClimate.SEASONS[(index + 1) % 4])
+	return lines
+
 static func _subjects(world: NpcWorldSave, id: String, request: Dictionary) -> Dictionary:
 	var person: Dictionary = world.population.people.get(id, {})
 	var life: TownLifeState = world.life
@@ -126,7 +174,7 @@ static func _subjects(world: NpcWorldSave, id: String, request: Dictionary) -> D
 	var hour: int = int(life.minute / 60.0) % 24
 	var time: String = "morning" if hour < 12 else ("afternoon" if hour < 18 else "evening")
 	var aim: String = life.ambitions.aim(id)
-	var weather: Dictionary = TownClimate.at(world.region_seed, life.minute)
+	var climate: Dictionary = _climate(world, request)
 	var house: String = person.get("household", "")
 	var hungry: bool = world.economy.shortages.has(house)
 	var wary: bool = NpcCompany.wary(tie) or tie.fear > 0.1 or tie.trust < -0.1
@@ -172,7 +220,12 @@ static func _subjects(world: NpcWorldSave, id: String, request: Dictionary) -> D
 		"There's no food left at market." if world.economy.stock.get("food", 0) <= 0 else "You can get food at the market."]
 	if world.economy.cold_homes.has(house):
 		subjects.market.append("We couldn't get firewood. I hope the night stays mild.")
-	subjects.weather = TownClimate.lines(weather)
+	subjects.weather = _weather_lines(climate, job)
+	subjects.season = _season_lines(climate, job)
+	if activity == "indoors":
+		subjects.weather.append("I'm waiting for a break before I head back out.")
+	if world.economy.cold_homes.has(house) and climate.season == "winter":
+		subjects.season.append("Winter's hard on us. We couldn't get firewood.")
 	subjects.news = _news(world, id)
 	subjects.trust = ["I'd prefer a little distance.", "I haven't forgotten how you treated me."] if wary else (
 		["I trust you, Den.", "You've been good to me.", "I'm glad we're friends."] if friendly else
@@ -225,8 +278,11 @@ static func chat(world: NpcWorldSave, request: Dictionary, body: Dictionary) -> 
 				if NpcCompany.wary(tie):
 					options.trust = subjects.trust
 				else:
-					for key: String in ["mood", "work", "weather", "plans"]:
+					for key: String in ["mood", "work", "season", "plans"]:
 						options[key] = subjects[key]
+					var view: Dictionary = _climate(world, request)
+					if view.has("weather") or view.has("sound"):
+						options.weather = subjects.weather
 					if not world.life.rumors.get_known(id, world.life.minute).is_empty():
 						options.news = subjects.news
 		"road":
@@ -315,14 +371,14 @@ static func chat(world: NpcWorldSave, request: Dictionary, body: Dictionary) -> 
 					"Is that about the market?", "You've lost me. Start at the beginning?"]
 	# Follow-ups stay on subject first, then move toward a related question once
 	# the speaker has exhausted the things they can say about the original subject.
-	if options.has(topic) and topic in ["work", "weather", "mood", "plans", "market", "news", "family"]:
+	if options.has(topic) and topic in ["work", "weather", "season", "mood", "plans", "market", "news", "family"]:
 		var exhausted: bool = true
 		for candidate: String in options[topic]:
 			if not history.any(func(previous: Dictionary) -> bool: return int(previous.line) == candidate.hash()):
 				exhausted = false
 				break
 		if exhausted:
-			var links: Dictionary = {"work": "plans", "weather": "mood", "mood": "plans",
+			var links: Dictionary = {"work": "plans", "weather": "season", "season": "work", "mood": "plans",
 				"plans": "work", "market": "work", "news": "market", "family": "mood"}
 			var related: String = links[topic]
 			options[related] = subjects[related]
@@ -357,8 +413,10 @@ static func choices(world: NpcWorldSave, id: String, topic: String, line: String
 			replies.comfort = "I'll stay with you."
 	if topic in ["insult", "threat"] or tie.trust < 0:
 		replies.apology = "I'm sorry. That was wrong."
-	if topic in ["work", "plans", "market", "news", "family", "mood", "weather"]:
+	if topic in ["work", "plans", "market", "news", "family", "mood", "weather", "season"]:
 		replies[topic] = "Tell me more."
+	if topic == "weather":
+		replies.season = "How's this season treating you?"
 	if topic in ["mood", "family", "news"]:
 		replies.kindness = "I'm glad you told me."
 	if not world.life.rumors.get_known(id, world.life.minute).is_empty() and topic != "news":
@@ -388,6 +446,8 @@ static func choices(world: NpcWorldSave, id: String, topic: String, line: String
 		replies.market = "What does food cost now?"
 	if not replies.has("weather"):
 		replies.weather = "What do you make of this weather?"
+	if not replies.has("season"):
+		replies.season = "How's this season treating you?"
 	if role not in ["guard", "cooker", "child", ""] and not replies.has("arrange"):
 		replies.arrange = "Meet in the square tomorrow?"
 	if not replies.has("kindness"):
@@ -426,6 +486,10 @@ static func say(world: NpcWorldSave, request: Dictionary) -> String:
 		var mood: String = world.life.bonds.status(id, other)
 		var job: String = world.population.people.get(id, {}).get("job", "villager")
 		lines = _trade(job).duplicate()
+		var climate: Dictionary = _climate(world, request)
+		lines.append_array(_season_lines(climate, job))
+		if climate.has("weather") or climate.has("sound"):
+			lines.append_array(_weather_lines(climate, job))
 		lines.append_array(["How are things at home?", "Good to see you, %s." % first,
 			"Any word from the market?", "Are you heading home soon?"])
 		if mood == "strained":

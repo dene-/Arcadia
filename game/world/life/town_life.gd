@@ -52,6 +52,7 @@ var _light: CanvasModulate
 var _atmosphere: RegionAtmosphere
 var _clock: Label
 var _climate: Dictionary = {}
+var _environment_minute: int = -1
 var _props: Dictionary[String, ResidentProps] = {}
 
 func _ready() -> void:
@@ -131,14 +132,15 @@ func _ready() -> void:
 	_light = _atmosphere.ambient
 	var overlay := CanvasLayer.new()
 	add_child(overlay)
-	# A fixed-width HUD tag level with the health bar; the width fits "Day 99  23:59".
+	# Keep the season and absolute day together on the health bar row.
 	_clock = Label.new()
 	_clock.theme = preload("res://assets/art/ui/theme.tres")
 	_clock.theme_type_variation = &"HudTag"
 	_clock.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	overlay.add_child(_clock)
 	_clock.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_clock.offset_left = -75
+	_clock.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_clock.offset_left = -119
 	_clock.offset_right = -5
 	_clock.offset_top = 5
 	_clock.offset_bottom = 17
@@ -154,9 +156,12 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	var elapsed_minutes: float = delta * minutes_per_second
 	save_game.life.advance(elapsed_minutes)
+	if floori(save_game.life.minute) != _environment_minute:
+		_update_environment()
 	funerals.advance(delta)
 	save_game.economy.settle(save_game.life.minute, save_game.population, save_game.dead_npcs,
-		_climate.get("season", "spring"), save_game.life.ambitions)
+		TownClimate.SEASONS[TownClimate.season_index(save_game.life.minute - 1440.0)],
+		save_game.life.ambitions)
 	_tick += delta
 	for id: String in _actors.keys():
 		if not is_instance_valid(_actors[id]):
@@ -213,7 +218,6 @@ func _process(delta: float) -> void:
 		if not funerals.is_assigned(id) and not npc.alert_response.active() and npc.can_speak_reaction():
 			available.append(npc)
 	encounters.mingle(available)
-	_update_environment()
 	var hour: int = floori(save_game.life.minute / 60.0)
 	if hour != _maintained_hour:
 		_maintained_hour = hour
@@ -251,13 +255,25 @@ func _advance_projects(id: String, npc: BaseNpc, minutes: float) -> void:
 		saves.request(&"resident_project")
 
 func _update_environment() -> void:
-	_clock.text = save_game.life.clock_text()
+	_environment_minute = floori(save_game.life.minute)
 	var lighting: InteriorLighting
 	for player: BasePlayer in get_tree().get_nodes_in_group(&"players"):
 		if buildings.rooms.has(player.world_space):
 			lighting = buildings.rooms[player.world_space].lighting
 			break
+	var previous: Dictionary = _climate
 	_climate = TownClimate.at(save_game.region_seed, save_game.life.minute)
+	_clock.text = "%s  %s" % [String(_climate.season).capitalize(), save_game.life.clock_text()]
+	for id: String in _actors:
+		var npc: BaseNpc = _actors[id]
+		if not is_instance_valid(npc):
+			continue
+		npc.local_climate = _climate
+		if not previous.is_empty() and previous.shelter != _climate.shelter:
+			var activity: String = save_game.life.get_person(id).activity
+			if activity == "indoors" or (npc.world_space == &"outdoors" and _climate.shelter
+					and activity in ["work", "play", "walk", "visit", "socialize"]):
+				save_game.life.interrupt(id)
 	_atmosphere.set_minute(save_game.life.minute, lighting, _climate.weather)
 	for id: String in _props:
 		if is_instance_valid(_props[id]):
@@ -302,7 +318,7 @@ func _record_sightings(ids: Array[String]) -> void:
 		if observer.health <= 0 or observer.is_sleeping():
 			continue
 		var knowledge: NpcKnowledge = save_game.minds.get_mind(id).knowledge
-		var radius: float = observer.npc_data.vision_radius
+		var radius: float = NpcPerception.sight_range(observer)
 		for index: int in targets.size():
 			var target: BaseActor = targets[index]
 			var target_id: String = target_ids[index]
@@ -658,7 +674,7 @@ func _found(id: String, relative: String, since: float) -> bool:
 	var target: BaseNpc = resident(relative)
 	return observer != null and target != null and not observer.is_sleeping() \
 		and observer.world_space == target.world_space \
-		and observer.global_position.distance_to(target.global_position) <= observer.npc_data.vision_radius \
+		and observer.global_position.distance_to(target.global_position) <= NpcPerception.sight_range(observer) \
 		and NpcPerception.can_see(observer, target)
 
 func _options(id: String, preferred: Dictionary) -> Array[Dictionary]:
@@ -683,7 +699,7 @@ func _options(id: String, preferred: Dictionary) -> Array[Dictionary]:
 	var weather: Dictionary = TownClimate.at(save_game.region_seed, save_game.life.minute)
 	var place: Dictionary = _places.get(preferred.place, {})
 	var outside: bool = not place.has("space")
-	if weather.wet and outside and preferred.kind in ["work", "play", "walk", "visit", "socialize"]:
+	if weather.shelter and outside and preferred.kind in ["work", "play", "walk", "visit", "socialize"]:
 		options[0] = {"id": "PLAN", "kind": "indoors", "place": "home:" + id,
 			"description": "Wait out the %s at the family table." % weather.weather}
 		return options

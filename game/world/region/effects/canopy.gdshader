@@ -1,5 +1,7 @@
 shader_type canvas_item;
 
+#include "res://game/world/region/effects/foliage.gdshaderinc"
+
 // The lowest seven pixels are the rooted part of the tree and willow sprites.
 const float TRUNK_HEIGHT = 7.0;
 varying flat float sway;
@@ -30,5 +32,5 @@ void fragment() {
 			discard;
 		}
 	}
-	COLOR = texture(TEXTURE, sample_uv) * tint;
+	COLOR = foliage(texture(TEXTURE, sample_uv)) * tint;
 }
