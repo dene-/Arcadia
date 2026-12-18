@@ -77,7 +77,14 @@ def render(name, tonic, bpm, mode, roots, verse, answer, pattern):
             midi = tonic+12*(degree//7)+MODES[mode][degree%7]
             when = starts[i]+beat*seconds+random.normal(0, .009 if fast else .019)
             velocity = weight*contour*random.uniform(.91, 1.08)
-            strike(mix, max(.012, when), midi, velocity, seconds*hold, looping)
+            # Refresh the pedal with the harmony. The faster figures need
+            # clear space between notes, especially in the bass.
+            pedal_up = None
+            if not fast:
+                pedal_up = starts[i+1] - .07
+                if pattern == "rocking" and beat < 2:
+                    pedal_up = starts[i] + 1.94*seconds
+            strike(mix, max(.012, when), midi, velocity, seconds*hold, looping, pedal_up)
 
         if not (section == 1 and measure in [0, 3, 7] and not fast):
             for beat, offset, weight, hold in LEFT[pattern]:
@@ -127,7 +134,7 @@ def render(name, tonic, bpm, mode, roots, verse, answer, pattern):
         if measure == 7 and section in (0, 2):
             for j, offset in enumerate([4, 7, 9]):
                 play(2.5+j*.43, bass+offset, .34+j*.058, 1.1)
-    room(mix, random, looping, .24 if fast else .38)
+    room(mix, looping, .28 if fast else .41)
     if not looping:
         mix[-3*RATE:] *= np.linspace(1, 0, 3*RATE)[:, None]
     with sf.SoundFile(OUT / (name+".ogg"), "w", RATE, 2) as stream:

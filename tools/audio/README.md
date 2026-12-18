@@ -15,6 +15,7 @@ sample libraries or network services are inputs. From the project root run
 python3 -B tools/audio/score.py
 python3 -B tools/audio/field.py
 python3 -B tools/audio/effects.py
+python3 -B tools/audio/test_piano.py
 python3 -B tools/audio/check.py
 "${GODOT:-godot}" --headless --path . --import
 ```
@@ -28,11 +29,17 @@ WAV cues are one-shots. Encoding can change Ogg serial numbers between runs.
 
 ## Sound and performance
 
-`piano.py` models a hammer striking one to three strings with slightly different
-tunings. Higher partials decay faster. Attack, hammer noise, resonance and key
-release vary with velocity, register and pedal duration. Both hands follow the
-same tempo curve, with small timing differences between fingers. The renderer
-adds early reflections and a diffuse stereo tail.
+`piano.py` simulates felt compression against vibrating strings for the first
+milliseconds of each strike. The contact pulse sets the strength and phase of
+the overtones. Each key retains its tuning and decay rates across six velocity
+layers. The model includes a wooden key action, sympathetic vibration through
+the bridge, and stereo reflections. It runs offline and uses no recordings.
+
+Both hands follow the same tempo curve with small timing differences between
+fingers. In slower pieces the pedal lifts just before each change of harmony.
+Detached passages release individual keys. Field phrases have their own pedal
+timing. The signal tests check tuning across velocities, brightness, damper
+release and continuity across a loop.
 
 In the wilderness, `exploration_score.gd` holds off on new phrases during
 dialogue and severe storms. The rests lengthen while standing still. Sustained

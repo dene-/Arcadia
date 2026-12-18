@@ -27,8 +27,9 @@ def phrase(name, variation):
     out = np.zeros((int((start+6)*RATE), 2))
     for when, degree, gain in notes:
         midi = tonic+12*(degree//7)+MODES[mode][degree%7]
-        strike(out, when, midi, gain, random.uniform(1.3, 3.8), False)
-    room(out, random, False, .44)
+        pedal_up = next((time-.06 for time, _, _ in notes if time > when+1.6), start+2)
+        strike(out, when, midi, gain, random.uniform(.65, 1.55), False, pedal_up)
+    room(out, False, .46)
     sf.write(OUT / f"field_{name}{variation}.ogg", out, RATE)
 
 
