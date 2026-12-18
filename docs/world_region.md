@@ -1,6 +1,6 @@
 # Rekala region
 
-The main scene builds a 432 × 340 tile region (3,456 × 2,720 pixels). Rekala has 33 residents in twelve households. Follow the high street through the workshops, inn and market to the river. The northern lane serves the orchard and mill. The southern lane runs past the school, cemetery and strip fields. The layout draws on the lanes, enclosed house plots and cultivation ridges recorded at [Onley](https://historicengland.org.uk/listing/the-list/list-entry/1003900). Five arched stone bridges connect the woodland routes across the river. Outer trails connect the northern crags, southern farms, eastern ruins and reed beds. The region has 40 named destinations and 86 enemies. The original 35 goblins and orcs still guard their clearings and town approaches. Wolves, wargs, bats, skeletons and zombies join the raiders along the outer loops. Five peaceful sites have jade dials. The closest encounter is along the west road outside the fence. Monsters retain their existing restart behavior.
+The main scene builds a 432 × 340 tile region (3,456 × 2,720 pixels). Rekala has 33 residents in twelve households. Follow the high street through the workshops, inn and market to the river. The northern lane serves the orchard and mill. The southern lane runs past the school, cemetery and strip fields. The layout draws on the lanes, enclosed house plots and cultivation ridges recorded at [Onley](https://historicengland.org.uk/listing/the-list/list-entry/1003900). Five arched stone bridges connect the woodland routes across the river. Outer trails connect the northern crags, southern farms, eastern ruins and reed beds. The region has 40 named destinations and 86 enemies. Raider patrols watch the gate approaches. Wolves and wargs shelter among the trees. Bats, skeletons and zombies lurk near abandoned workshops, barrows and reed beds. Five peaceful sites have jade dials. The closest encounter is along the west road outside the fence. Monsters retain their existing restart behavior.
 
 The first game launch assigns `world.region_seed` in `user://npc_world_v2.json`. Subsequent launches recreate the same tree, ground-detail and enemy placements. Rocks, fallen wood, undergrowth and bank reeds come from a separate generator seeded from the same value, so adding them did not move existing trees or enemies. Town buildings, roads, crossings, fences and encounter landmarks are authored coordinates, independent of the seed. Named NPC IDs and persistent deaths are preserved. Older saves gain a seed without resetting their memories. The existing explicit world reset also clears the seed; do not delete a save just to change the scenery.
 
@@ -8,14 +8,14 @@ The first game launch assigns `world.region_seed` in `user://npc_world_v2.json`.
 
 Look for paired golden flowers along the edge of a road. The first trail starts near West Toll. Walk off the beaten path and press **E** near a discovery. The name tag appears when you approach a landmark.
 
-- Six hidden chests sit in clearings or behind winding stone walls.
+- Six hidden chests sit in clearings or among broken rock outcrops.
 - Six stone puzzles reveal a chest when you ring the three stones in order. Count their vertical marks. Gold marks ascend and red marks descend. A mistake resets the sequence.
 - Four chained chests open after the local guards fall. Guards are tied to the site even if they chase you away from it.
 - At High Spring, Hare Well, Hush Spring, Owl Court and Ferryman’s Rest, consult the jade dial to learn the type, compass bearing and straight-line distance of the nearest remaining treasure.
 
 Each chest heals the player and grants one heart shard. Every four shards permanently add one maximum health point in this world. Save revision 4 adds the list of claimed IDs at `world.treasures`. Existing worlds start with an empty list. A failed write leaves the reward unclaimed. Unfinished puzzles and undefeated encounters restart with the scene.
 
-`RegionLayout._frontier` defines outer roads, sites and secret locations. Keep treasure IDs stable. `wilderness_discovery.gd` manages location labels, clues and the trail flowers. `wilderness_treasure.gd` owns the interactive objects and resolves rewards through the save coordinator. Run `tools/world/check_region.gd` to test navigation and interactions, including the wrong sequence, guard deaths, dial hints, four health upgrades and a save reload.
+`RegionLayout._frontier` defines outlying sites and secret locations. Keep treasure IDs stable. `wilderness_discovery.gd` manages location labels, clues and the trail flowers. `wilderness_treasure.gd` owns the interactive objects and resolves rewards through the save coordinator. Run `tools/world/check_region.gd` to test navigation and interactions, including the wrong sequence, guard deaths, dial hints, four health upgrades and a save reload.
 
 ## Wilderness quest targets
 
@@ -29,7 +29,7 @@ var guards: Dictionary[StringName, StringName] = site.roster
 
 - Store the site ID and role (`visit`, `search` or `escort`). Anchors are cells. `position_for` returns outdoor pixels. Resolve locations against the generated layout for the current save.
 - For a specific guard, store the site ID and local slot. The roster maps each slot to its species. Runtime enemies carry matching `site_id`, `slot` and `species` metadata. The roster describes initial spawns and stays unchanged after deaths. A future quest tracker can subscribe to the matched actor’s `died` signal. Enemy node names and display titles can change.
-- New roads and clearings trim the seeded forest locally. Reserve the apron, connect the center to the trails and keep all three anchors clear. Preserve existing IDs and slot assignments when adding sites.
+- A short spur connects each destination to the nearest trail. Keep the final approach grassy and all three anchors clear. Preserve existing IDs and slot assignments when adding sites.
 - The five new species share the melee AI and have individual movement, detection and attack timing resources. They have no drop tables yet. Quest generation, acceptance, rewards and progress persistence remain future work.
 
 ## Local art setup
@@ -55,6 +55,7 @@ The importer copies selected original sheets to ignored `assets/art/world_packs/
 ## Editing and extension
 
 - `game/world/region/region_layout.gd`: pure seeded placement, fixed town homes, roads, dooryards, clearings, forest props/ground cover and reserved space. Coordinates are terrain cells, eight pixels each. `is_swamp` is the wetland outline shared by terrain and tree species.
+- `wilderness_paths.gd` lays out branching routes using cubic curves. `passage` reserves walkable space through the trees, `roads` contains bare earth at gates and crossings, and `tracks` sets the strength of the worn grass between them. The last five cells of each spur fade into a clearing.
 - `region_terrain.gd` builds the ground, paths, market cobbles, animated shores, wetland, bridges and boundary collision. Each bridge has three walkable rows between the parapets. The river barrier closes the arches.
 - `region_town.gd` places buildings, trade signs, yards, stalls and residents. Kitchen plots have gates, while the grain strips follow the slope in the open. Roads cut gaps in the fences. Keep household doors clear for interior transitions and NPC spawns.
 - `region_art.gd`: cached atlas textures and the named prop catalog (`PROPS`: sheet, region, collision footprint; `GROUND_COVER`: sheet, region). Every region is whole 8 px cells around one complete sprite; footprints are in sprite-local pixels and art and collision share the footprint's bottom-centre as their origin. `prop()` registers outdoor silhouettes with the atmosphere and can mirror a prop around its footprint. Standalone props use the pack's supplied shadows. Trees sort at their feet and collide at their trunks; the windmill uses a polygon matching its base. Ground cover draws below actors and never collides.

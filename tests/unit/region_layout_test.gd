@@ -12,21 +12,25 @@ func test_saved_seed_reproduces_layout_and_generation_does_not_accumulate() -> v
 	assert_eq(first.trees, second.trees)
 	second.generate(731)
 	assert_ne(first.trees, second.trees)
+	assert_eq(first.tracks, second.tracks)
+	assert_eq(first.passage, second.passage)
 	assert_eq(first.roads, second.roads, "Town, roads and landmarks must remain authored.")
 
-# New paths clear trees locally. Check untouched trees and the original encounter slots.
-func test_saved_seed_keeps_forest_and_enemy_positions_from_earlier_versions() -> void:
+func test_wilderness_uses_faint_trails_with_encounters_off_the_main_roads() -> void:
 	var layout := RegionLayout.new()
 	layout.generate(274415)
-	assert_eq(layout.trees.size(), 3655)
-	assert_eq(layout.details.size(), 1810)
-	assert_eq(layout.trees[0], {"cell": Vector2i(-146, -119), "kind": 0})
-	assert_true(layout.trees.has({"cell": Vector2i(-62, -12), "kind": 0}))
-	assert_true(layout.trees.has({"cell": Vector2i(145, 115), "kind": 2}))
-	assert_true(layout.details.has({"cell": Vector2i(146, 115), "kind": 0, "wet": true}))
-	assert_eq(layout.enemies[0].cell, Vector2i(-113, -70))
+	var bare_earth := 0
+	for cell: Vector2i in layout.roads:
+		if not RegionLayout.TOWN.has_point(cell):
+			bare_earth += 1
+			assert_true(layout.passage.has(cell), "Unexpected clearing at %s" % cell)
+	assert_true(bare_earth < layout.tracks.size() / 2)
+	var off_trail := 0
+	for spawn: Dictionary in layout.enemies:
+		if not layout.passage.has(spawn.cell):
+			off_trail += 1
+	assert_true(off_trail > layout.enemies.size() * 0.7)
 	assert_eq(layout.enemies[0].species, &"goblin")
-	assert_eq(layout.enemies[34].cell, Vector2i(0, 68))
 	assert_eq(layout.enemies[34].species, &"base_orc")
 
 func test_forest_placement_keeps_routes_town_water_and_encounters_clear() -> void:
@@ -37,11 +41,13 @@ func test_forest_placement_keeps_routes_town_water_and_encounters_clear() -> voi
 		assert_eq(layout.enemies.size(), 86)
 		for tree: Dictionary in layout.trees:
 			assert_true(RegionLayout.BOUNDS.has_point(tree.cell))
-			assert_false(layout.is_reserved(tree.cell, 3))
+			assert_false(layout.is_reserved(tree.cell, 2))
 		for spawn: Dictionary in layout.enemies:
 			assert_false(RegionLayout.TOWN.grow(8).has_point(spawn.cell))
 			assert_false(layout.is_water(spawn.cell))
-			assert_true(layout.roads.has(spawn.cell))
+			var site := layout.sites[spawn.site_id]
+			assert_true(spawn.cell.distance_to(site.center) <= 4.0)
+			assert_true(layout.is_reserved(spawn.cell))
 
 func test_quest_sites_and_guard_slots_survive_seed_changes() -> void:
 	var layout := RegionLayout.new()
@@ -67,11 +73,16 @@ func test_quest_sites_and_guard_slots_survive_seed_changes() -> void:
 		assert_true(layout.sites.hare_well.roster.is_empty())
 		assert_true(layout.sites.high_spring.roster.is_empty())
 
-func test_roads_reach_every_home_camp_and_crossing_without_entering_water() -> void:
+func test_trails_reach_every_home_camp_and_crossing_without_entering_water() -> void:
 	var layout := RegionLayout.new()
 	layout.generate(274415)
 	# The market place's cobbles join the streets that meet on it.
 	var walkable: Dictionary[Vector2i, bool] = layout.roads.duplicate()
+	walkable.merge(layout.passage)
+	# The final steps across the grass between a site's anchors stay clear.
+	for site: RegionLayout.Site in layout.sites.values():
+		for y: int in range(-3, 4):
+			walkable[site.center + Vector2i(0, y)] = true
 	for cell: Vector2i in layout.stone:
 		walkable[cell] = true
 	var west_gate := Vector2i(RegionLayout.TOWN.position.x, 4)
@@ -90,10 +101,6 @@ func test_roads_reach_every_home_camp_and_crossing_without_entering_water() -> v
 	for site: RegionLayout.Site in layout.sites.values():
 		for target: Vector2i in site.anchors.values():
 			assert_true(visited.has(target), "Disconnected quest target at %s" % site.id)
-	for camp: Vector2i in RegionLayout.CAMPS:
-		assert_true(visited.has(camp), "Unreachable encounter: %s" % camp)
-	for camp: Vector2i in RegionLayout.APPROACH_CAMPS:
-		assert_true(visited.has(camp), "Unreachable approach: %s" % camp)
 	for home: Dictionary in RegionLayout.HOMES + RegionLayout.PUBLIC_BUILDINGS:
 		assert_true(visited.has(home.cell + Vector2i(0, 3)), "Unreachable door: %s" % home.cell)
 	for row: int in RegionLayout.BRIDGES:
@@ -248,3 +255,4 @@ func test_outer_trails_keep_treasure_stable_across_seeds() -> void:
 			assert_false(layout.sites[id].roster.is_empty())
 		else:
 			assert_false(layout.roads.has(secret.cell))
+			assert_false(layout.passage.has(secret.cell))

@@ -60,8 +60,43 @@ func build(parent: Node2D, layout: RegionLayout, vegetation: ShaderMaterial = nu
 	_surface(paths, soil, 10)
 	_build_swamp(parent, layout)
 	_build_river(parent, layout)
+	_footpaths(parent, layout)
 	_ground_details(parent, layout, tiles, paved, soil)
 	_build_boundary(parent)
+
+# Wind and traffic leave pale, ragged scuffs between the last stretches of
+# bare earth. Batch the overlapping stamps in one draw below the vegetation.
+func _footpaths(parent: Node2D, layout: RegionLayout) -> void:
+	var stamps := MultiMesh.new()
+	stamps.transform_format = MultiMesh.TRANSFORM_2D
+	stamps.use_colors = true
+	var quad := QuadMesh.new()
+	quad.size = Vector2(16, 16)
+	stamps.mesh = quad
+	stamps.instance_count = layout.tracks.size()
+	var index := 0
+	for cell: Vector2i in layout.tracks:
+		var roll := absi(hash(cell))
+		var jitter := Vector2(roll % 3 - 1, (roll >> 4) % 3 - 1)
+		var center := Vector2(cell * 8) + Vector2(4, 4) + jitter
+		stamps.set_instance_transform_2d(index, Transform2D((roll % 4) * PI / 2.0, center))
+		var tint := Color("bd9554") if not RegionLayout.is_swamp(cell) else Color("968858")
+		tint.a = layout.tracks[cell]
+		stamps.set_instance_color(index, tint)
+		index += 1
+	var mask := Image.create_empty(16, 16, false, Image.FORMAT_RGBA8)
+	for y: int in 16:
+		for x: int in 16:
+			var radius := Vector2(x, y).distance_to(Vector2(7.5, 7.5))
+			var fleck := float(absi(hash(Vector2i(x, y))) % 100) / 100.0
+			if radius < 3.0 + 5.0 * fleck:
+				mask.set_pixel(x, y, Color(1.0, 1.0, 1.0, 0.4 + fleck * 0.6))
+	var trail := MultiMeshInstance2D.new()
+	trail.name = "Footpaths"
+	trail.z_index = -9
+	trail.multimesh = stamps
+	trail.texture = ImageTexture.create_from_image(mask)
+	parent.add_child(trail)
 
 # One static layer beneath the bridge, crops, cast shadows and swaying plants. Sample
 # patches independently of world generation so dressing never changes spawns or routes.
@@ -100,6 +135,10 @@ func _ground_details(parent: Node2D, layout: RegionLayout, tiles: TileSet,
 			if paved.has(cell):
 				if roll % 100 < 9:
 					layer.set_cell(cell, 1, Vector2i((roll >> 8) % 4, MARKET_ROW))
+				continue
+			if layout.tracks.has(cell) and not layout.roads.has(cell):
+				var mark := Detail.TRACK if roll % 3 != 0 else Detail.GRAVEL
+				layer.set_cell(cell, 1, Vector2i((roll >> 8) % 8, mark))
 				continue
 			var patch: float = patches.get_noise_2d(x, y)
 			var road: bool = layout.roads.has(cell)
