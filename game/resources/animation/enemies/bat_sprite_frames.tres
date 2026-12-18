@@ -1,0 +1,49 @@
+[gd_resource type="SpriteFrames" script_class="ActorSpriteFrames" format=3]
+
+[ext_resource type="Script" path="res://game/actors/base/actor_sprite_frames.gd" id="1_frames"]
+[ext_resource type="Script" path="res://game/actors/base/actor_animation_clip.gd" id="2_clip"]
+
+[sub_resource type="Resource" id="Resource_idle"]
+script = ExtResource("2_clip")
+animation_name = &"idle"
+sprite_path = "res://assets/art/characters/Beasts/Bat/BatFlyIdle.png"
+frame_duration = 0.11
+source_row = 1
+up_source_row = 3
+
+[sub_resource type="Resource" id="Resource_walk"]
+script = ExtResource("2_clip")
+animation_name = &"walk"
+sprite_path = "res://assets/art/characters/Beasts/Bat/BatFlyIdle.png"
+frame_duration = 0.11
+source_row = 1
+up_source_row = 3
+
+[sub_resource type="Resource" id="Resource_attack"]
+script = ExtResource("2_clip")
+animation_name = &"attack"
+sprite_path = "res://assets/art/characters/Beasts/Bat/BatAttack.png"
+frame_duration = 0.12
+source_row = 1
+up_source_row = 3
+loop = false
+
+[sub_resource type="Resource" id="Resource_hurt"]
+script = ExtResource("2_clip")
+animation_name = &"hurt"
+sprite_path = "res://assets/art/characters/Beasts/Bat/BatDmg.png"
+frame_duration = 0.09
+source_row = 1
+up_source_row = 3
+loop = false
+
+[sub_resource type="Resource" id="Resource_die"]
+script = ExtResource("2_clip")
+animation_name = &"die"
+sprite_path = "res://assets/art/characters/Beasts/Bat/BatDie.png"
+frame_duration = 0.1
+loop = false
+
+[resource]
+script = ExtResource("1_frames")
+clips = Array[ExtResource("2_clip")]([SubResource("Resource_idle"), SubResource("Resource_walk"), SubResource("Resource_attack"), SubResource("Resource_hurt"), SubResource("Resource_die")])

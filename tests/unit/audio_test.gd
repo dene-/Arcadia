@@ -26,6 +26,16 @@ func test_occupied_market_and_night_change_score() -> void:
 	assert_eq(area.theme(point, &"outdoors"), "lanterns")
 	assert_eq(area.theme(TownCemetery.ORIGIN, &"outdoors"), "cemetery")
 
+func test_wilderness_score_follows_landmarks_and_wetland() -> void:
+	var area := Soundscape.new()
+	area.layout = RegionLayout.new()
+	area.layout.generate(1)
+	for id: StringName in [&"low_barrow", &"lost_choir", &"rush_graves", &"wolf_crag"]:
+		var point := area.layout.sites[id].position_for(&"visit")
+		var expected := {"low_barrow": "cemetery", "lost_choir": "stones",
+			"rush_graves": "mire", "wolf_crag": "woods"}
+		assert_eq(area.theme(point, &"outdoors"), expected[id])
+
 func test_mixer_routes_and_imported_loops() -> void:
 	for bus: StringName in AudioMix.BUSES:
 		assert_true(AudioServer.get_bus_index(bus) >= 0, String(bus))

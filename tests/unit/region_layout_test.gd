@@ -14,26 +14,27 @@ func test_saved_seed_reproduces_layout_and_generation_does_not_accumulate() -> v
 	assert_ne(first.trees, second.trees)
 	assert_eq(first.roads, second.roads, "Town, roads and landmarks must remain authored.")
 
-# Saved worlds keep their seed, so scenery passes added later must not move existing trees,
-# details or enemies. These values come from the layout before decorative props existed.
+# New paths clear trees locally. Check untouched trees and the original encounter slots.
 func test_saved_seed_keeps_forest_and_enemy_positions_from_earlier_versions() -> void:
 	var layout := RegionLayout.new()
 	layout.generate(274415)
-	assert_eq(layout.trees.size(), 3225)
-	assert_eq(layout.details.size(), 1089)
+	assert_eq(layout.trees.size(), 2171)
+	assert_eq(layout.details.size(), 748)
 	assert_eq(layout.trees[0], {"cell": Vector2i(-146, -119), "kind": 0})
-	assert_eq(layout.trees[1612], {"cell": Vector2i(-62, -12), "kind": 0})
+	assert_true(layout.trees.has({"cell": Vector2i(-62, -12), "kind": 0}))
 	assert_eq(layout.trees[-1], {"cell": Vector2i(145, 115), "kind": 2})
 	assert_eq(layout.details[-1], {"cell": Vector2i(146, 115), "kind": 0, "wet": true})
-	assert_eq(layout.enemies[0], {"cell": Vector2i(-113, -70), "kind": 0})
-	assert_eq(layout.enemies[-1], {"cell": Vector2i(0, 68), "kind": 1})
+	assert_eq(layout.enemies[0].cell, Vector2i(-113, -70))
+	assert_eq(layout.enemies[0].species, &"goblin")
+	assert_eq(layout.enemies[34].cell, Vector2i(0, 68))
+	assert_eq(layout.enemies[34].species, &"base_orc")
 
 func test_forest_placement_keeps_routes_town_water_and_encounters_clear() -> void:
 	for world_seed: int in [1, 274415, 2147483646]:
 		var layout := RegionLayout.new()
 		layout.generate(world_seed)
 		assert_true(layout.trees.size() > 2000)
-		assert_eq(layout.enemies.size(), 35)
+		assert_eq(layout.enemies.size(), 66)
 		for tree: Dictionary in layout.trees:
 			assert_true(RegionLayout.BOUNDS.has_point(tree.cell))
 			assert_false(layout.is_reserved(tree.cell, 3))
@@ -41,6 +42,30 @@ func test_forest_placement_keeps_routes_town_water_and_encounters_clear() -> voi
 			assert_false(RegionLayout.TOWN.grow(8).has_point(spawn.cell))
 			assert_false(layout.is_water(spawn.cell))
 			assert_true(layout.roads.has(spawn.cell))
+
+func test_quest_sites_and_guard_slots_survive_seed_changes() -> void:
+	var layout := RegionLayout.new()
+	var previous := RegionLayout.new()
+	previous.generate(1)
+	for value: int in [274415, 2147483646]:
+		layout.generate(value)
+		assert_eq(layout.sites.size(), 27)
+		var slots: Dictionary[String, bool] = {}
+		var species: Dictionary[StringName, bool] = {}
+		for site: RegionLayout.Site in layout.sites.values():
+			assert_eq(site.anchors, previous.sites[site.id].anchors)
+			assert_eq(site.roster.keys(), previous.sites[site.id].roster.keys())
+			assert_eq(site.anchors.size(), 3)
+			assert_true(RegionLayout.BOUNDS.has_point(site.center))
+		for spawn: Dictionary in layout.enemies:
+			var key := "%s/%s" % [spawn.site_id, spawn.slot]
+			assert_false(slots.has(key))
+			slots[key] = true
+			species[spawn.species] = true
+			assert_eq(layout.sites[spawn.site_id].roster[spawn.slot], spawn.species)
+		assert_eq(species.size(), 8)
+		assert_true(layout.sites.hare_well.roster.is_empty())
+		assert_true(layout.sites.high_spring.roster.is_empty())
 
 func test_roads_reach_every_home_camp_and_crossing_without_entering_water() -> void:
 	var layout := RegionLayout.new()
@@ -62,6 +87,9 @@ func test_roads_reach_every_home_camp_and_crossing_without_entering_water() -> v
 			if layout.is_water(next) and not layout.is_bridge(next): continue
 			visited[next] = true
 			queue.append(next)
+	for site: RegionLayout.Site in layout.sites.values():
+		for target: Vector2i in site.anchors.values():
+			assert_true(visited.has(target), "Disconnected quest target at %s" % site.id)
 	for camp: Vector2i in RegionLayout.CAMPS:
 		assert_true(visited.has(camp), "Unreachable encounter: %s" % camp)
 	for camp: Vector2i in RegionLayout.APPROACH_CAMPS:

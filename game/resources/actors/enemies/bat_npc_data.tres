@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="NpcData" format=3]
+
+[ext_resource type="Script" path="res://game/resources/actors/npc_data.gd" id="1_data"]
+[ext_resource type="Resource" path="res://game/resources/combat/combat_layers_default.tres" id="2_layers"]
+[ext_resource type="SpriteFrames" path="res://game/resources/animation/enemies/bat_sprite_frames.tres" id="3_frames"]
+
+[resource]
+script = ExtResource("1_data")
+move_speed = 41.0
+run_speed_multiplier = 1.8
+max_health = 1
+attack_damage = 1
+hurt_knockback_speed = 95.0
+blood_particle_count = 6
+combat_layers = ExtResource("2_layers")
+ai_enabled = true
+detection_range = 64.0
+lose_interest_range = 96.0
+attack_cooldown = 0.65
+attack_windup = 0.1
+interaction_enabled = false
+sprite_frames = ExtResource("3_frames")

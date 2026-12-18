@@ -5,6 +5,8 @@ extends RefCounted
 
 ## Seeded placement data, independent of rendering and the scene tree.
 ## Coordinates are 8-pixel terrain cells. Town and landmarks are authored and stable.
+const Site = preload("res://game/world/region/wilderness_site.gd")
+const RAIDERS: Array[StringName] = [&"goblin", &"base_orc", &"wild_orc"]
 const BOUNDS := Rect2i(-152, -120, 304, 240)
 const TOWN := Rect2i(-48, -36, 106, 88)
 const PLAYER_SPAWN := Vector2(-112, 24)
@@ -97,6 +99,8 @@ const APPROACH_CAMPS: Array[Vector2i] = [Vector2i(-68, 4), Vector2i(-2, -54),
 	Vector2i(83, 4), Vector2i(-2, 68)]
 const DRY_PROPS: Array[String] = ["boulder", "boulder", "stump", "stump", "log", "log_b",
 	"menhir", "standing_stone", "standing_stone_b", "standing_stone_c"]
+const NORTH_PROPS: Array[String] = ["menhir", "standing_stone_b", "boulder", "stone_slim", "snag"]
+const SOUTH_PROPS: Array[String] = ["stump", "log", "log_b", "boulder_mossy", "stump"]
 const WET_PROPS: Array[String] = ["boulder_mossy", "stump", "log", "snag", "snag_b", "log_b"]
 
 var region_seed: int
@@ -110,7 +114,8 @@ var props: Array[Dictionary] = []
 var cover: Array[Dictionary] = []
 var enemies: Array[Dictionary] = []
 var _rng := RandomNumberGenerator.new()
-var _camp_roads: Dictionary[Vector2i, Vector2i] = {}
+var sites: Dictionary[StringName, Site] = {}
+var _clearings: Dictionary[Vector2i, bool] = {}
 var _paths: Dictionary[Vector2i, bool] = {}
 
 func generate(value: int) -> void:
@@ -123,7 +128,8 @@ func generate(value: int) -> void:
 	props.clear()
 	cover.clear()
 	enemies.clear()
-	_camp_roads.clear()
+	sites.clear()
+	_clearings.clear()
 	_paths.clear()
 	# Connected loops with three permanent river crossings. Inside the fence the through
 	# roads give way to the town's own streets, which meet them at the four gates.
@@ -141,6 +147,7 @@ func generate(value: int) -> void:
 		_dooryard(home.cell)
 	for building: Dictionary in PUBLIC_BUILDINGS:
 		_dooryard(building.cell)
+	var packs: Dictionary[Vector2i, Array] = {}
 	for camp: Vector2i in CAMPS:
 		var closest := Vector2i.ZERO
 		var distance: float = INF
@@ -151,19 +158,17 @@ func generate(value: int) -> void:
 				closest = cell
 		_road([closest, camp], 1)
 		_disc(camp, 6)
-		_camp_roads[camp] = closest
+		var raiders: Array[StringName] = []
 		for index: int in range(3):
-			enemies.append({"cell": camp + Vector2i(index * 3 - 3, 0),
-				"kind": _rng.randi_range(0, 2)})
+			raiders.append(RAIDERS[_rng.randi_range(0, 2)])
+		packs[camp] = raiders
 	# Small encounters are visible soon after leaving each town approach.
 	# Their enemy types are fixed, independent of the forest seed.
 	for camp: Vector2i in APPROACH_CAMPS:
 		_disc(camp, 5)
 		var entrance := Vector2i(camp.x, 4) if camp.x in [-68, 83] else Vector2i(0, camp.y)
 		_road([camp, entrance], 1)
-		_camp_roads[camp] = entrance
-		for index: int in range(2):
-			enemies.append({"cell": camp + Vector2i(index * 4 - 2, 0), "kind": index})
+		packs[camp] = RAIDERS.slice(0, 2)
 	for disc: Vector3i in PLAZA:
 		for y: int in range(-disc.z, disc.z + 1):
 			for x: int in range(-disc.z, disc.z + 1):
@@ -184,7 +189,83 @@ func generate(value: int) -> void:
 				trees.append({"cell": cell, "kind": 2 if wet else _rng.randi_range(0, 1)})
 			elif _rng.randf() < 0.65:
 				details.append({"cell": cell, "kind": _rng.randi_range(0, 4), "wet": wet})
+	_wilderness(packs)
 	_scatter(value)
+
+## Carve additional routes only after sampling the old forest. The same seed
+## retains its original trees everywhere outside the new rights of way.
+func _wilderness(packs: Dictionary[Vector2i, Array]) -> void:
+	_road([Vector2i(-110, -70), Vector2i(-132, -94), Vector2i(-63, -99),
+		Vector2i(0, -96), Vector2i(19, -86), Vector2i(41, -102), Vector2i(40, -68)], 1)
+	_road([Vector2i(-132, -94), Vector2i(-135, -31), Vector2i(-135, 4),
+		Vector2i(-130, 37), Vector2i(-118, 94), Vector2i(-48, 83)], 1)
+	_road([Vector2i(-100, 56), Vector2i(-118, 94)], 1)
+	_road([Vector2i(-70, -45), Vector2i(-82, -16), Vector2i(-82, 4)], 1)
+	_road([Vector2i(-48, 83), Vector2i(-18, 102), Vector2i(0, 102),
+		Vector2i(44, 99), Vector2i(44, 76)], 1)
+	_road([Vector2i(85, -68), Vector2i(91, -99), Vector2i(132, -87),
+		Vector2i(118, -22), Vector2i(134, 4), Vector2i(134, 40),
+		Vector2i(127, 99), Vector2i(87, 94), Vector2i(87, 76)], 1)
+	_road([Vector2i(105, 67), Vector2i(134, 40)], 1)
+
+	# Retain the original enemy order and seeded types at the thirteen old sites.
+	_site("cinder_keep", "Cinder Keep", "forge", CAMPS[0], packs[CAMPS[0]])
+	_site("split_oak", "Split Oak", "logging", CAMPS[1], packs[CAMPS[1]])
+	_site("west_fold", "West Fold", "farm", CAMPS[2], packs[CAMPS[2]])
+	_site("broken_arch", "Broken Arch", "ruins", CAMPS[3], packs[CAMPS[3]])
+	_site("sun_stones", "Sun Stones", "shrine", CAMPS[4], packs[CAMPS[4]])
+	_site("east_watch", "East Watch", "watch", CAMPS[5], packs[CAMPS[5]])
+	_site("red_hollow", "Red Hollow", "den", CAMPS[6], packs[CAMPS[6]])
+	_site("fen_hideout", "Fen Hideout", "marsh", CAMPS[7], packs[CAMPS[7]])
+	_site("ash_pit", "Ash Pit", "forge", CAMPS[8], packs[CAMPS[8]])
+	_site("west_toll", "West Toll", "watch", APPROACH_CAMPS[0], packs[APPROACH_CAMPS[0]])
+	_site("north_works", "North Works", "logging", APPROACH_CAMPS[1], packs[APPROACH_CAMPS[1]])
+	_site("east_toll", "East Toll", "watch", APPROACH_CAMPS[2], packs[APPROACH_CAMPS[2]])
+	_site("south_fold", "South Fold", "farm", APPROACH_CAMPS[3], packs[APPROACH_CAMPS[3]])
+
+	_site("wolf_crag", "Wolf Crag", "den", Vector2i(-132, -94), ["wolf", "warg", "wolf"])
+	_site("lost_choir", "Lost Choir", "ruins", Vector2i(-63, -99), ["bat", "skeleton", "bat"])
+	_site("high_spring", "High Spring", "spring", Vector2i(41, -102))
+	_site("howling_bend", "Howling Bend", "den", Vector2i(-135, -31), ["wolf", "wolf"])
+	_site("sawyers_rest", "Sawyer’s Rest", "logging", Vector2i(-82, -16), ["bat", "bat"])
+	_site("empty_byre", "Empty Byre", "farm", Vector2i(-130, 37), ["zombie", "wolf"])
+	_site("low_barrow", "Low Barrow", "barrow", Vector2i(-118, 94),
+		["skeleton", "zombie", "skeleton"])
+	_site("hare_well", "Hare Well", "spring", Vector2i(-18, 102))
+	_site("last_post", "Last Post", "watch", Vector2i(44, 99), ["skeleton", "skeleton"])
+	_site("moon_ring", "Moon Ring", "shrine", Vector2i(91, -99), ["bat", "warg", "bat"])
+	_site("dire_fell", "Dire Fell", "den", Vector2i(132, -87), ["wolf", "warg", "warg"])
+	_site("rush_graves", "Rush Graves", "barrow", Vector2i(134, 40), ["zombie", "bat", "zombie"])
+	_site("mire_end", "Mire End", "marsh", Vector2i(127, 99), ["zombie", "warg", "zombie"])
+	_site("reed_bank", "Reed Bank", "marsh", Vector2i(87, 94), ["bat", "zombie"])
+
+	trees = trees.filter(func(tree: Dictionary) -> bool: return not is_reserved(tree.cell, 3))
+	details = details.filter(func(item: Dictionary) -> bool: return not is_reserved(item.cell, 3))
+	for site: Site in sites.values():
+		site.dress(self)
+
+func _site(id: StringName, title: String, theme: StringName, center: Vector2i,
+		pack: Array[StringName] = []) -> void:
+	var site := Site.new(id, title, theme, center)
+	sites[id] = site
+	# Keep the apron grassy and free of random obstacles.
+	for y: int in range(-7, 8):
+		for x: int in range(-8, 9):
+			_clearings[center + Vector2i(x, y)] = true
+	_disc(center, 4 if theme in [&"den", &"marsh", &"spring"] else 5)
+	if theme in [&"ruins", &"forge", &"shrine", &"watch"]:
+		for y: int in range(-4, 5):
+			for x: int in range(-4, 5):
+				var tile := center + Vector2i(x, y)
+				if x * x + y * y <= 10 + absi(hash(tile)) % 10:
+					stone.append(tile)
+	for index: int in pack.size():
+		var offset := Vector2i(index * 3 - 3, 0) if pack.size() == 3 else Vector2i(index * 4 - 2, 0)
+		if center not in CAMPS and center not in APPROACH_CAMPS:
+			offset.y = -2 if index == 1 else 1
+		var slot := StringName("guard_%d" % index)
+		site.roster[slot] = pack[index]
+		enemies.append({"cell": center + offset, "species": pack[index], "site_id": id, "slot": slot})
 
 ## The south-east wetland: a wavy western bank and a wavy northern edge.
 static func is_swamp(cell: Vector2i) -> bool:
@@ -213,7 +294,8 @@ func is_reserved(cell: Vector2i, margin: int = 0) -> bool:
 		return true
 	for y: int in range(-margin, margin + 1):
 		for x: int in range(-margin, margin + 1):
-			if roads.has(cell + Vector2i(x, y)):
+			var spot := cell + Vector2i(x, y)
+			if roads.has(spot) or _clearings.has(spot):
 				return true
 	return false
 
@@ -275,6 +357,8 @@ func _scatter(value: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([value, "scatter"])
 	var taken: Dictionary[Vector2i, bool] = {}
+	for item: Dictionary in cover:
+		taken[item.cell] = true
 	for tree: Dictionary in trees:
 		for y: int in range(-1, 2):
 			for x: int in range(-2, 3):
@@ -290,12 +374,30 @@ func _scatter(value: int) -> void:
 			var roll: float = rng.randf()
 			# Solid props keep clear of trunks and roads; plants may grow at their feet.
 			if roll < 0.2 and not is_reserved(cell, 2) and not _near(taken, cell, 1):
-				var names: Array[String] = WET_PROPS if wet else DRY_PROPS
+				var names: Array[String] = DRY_PROPS
+				if wet:
+					names = WET_PROPS
+				elif cell.y < -50:
+					names = NORTH_PROPS
+				elif cell.y > 55:
+					names = SOUTH_PROPS
 				props.append({"cell": cell, "name": names[rng.randi() % names.size()],
 					"mirrored": rng.randf() < 0.5})
 				_take(taken, cell, 2)
 			elif roll < 0.75:
 				_cover_cluster(rng, cell, wet, taken)
+	# Waymarks lead into the outer loops. Fit each beside its junction after
+	# scatter so a marker never displaces a tree or blocks the beaten path.
+	for fork: Vector2i in [Vector2i(-135, 4), Vector2i(-82, 4), Vector2i(0, -96),
+			Vector2i(40, -68), Vector2i(85, -68), Vector2i(134, 4),
+			Vector2i(87, 76), Vector2i(44, 76), Vector2i(0, 102)]:
+		for offset: Vector2i in [Vector2i(-4, -4), Vector2i(4, -4), Vector2i(-4, 4),
+				Vector2i(4, 4), Vector2i(5, -3), Vector2i(-5, 3)]:
+			var spot := fork + offset
+			if is_reserved(spot, 1) or _near(taken, spot, 1):
+				continue
+			props.append({"cell": spot, "name": "signpost", "mirrored": offset.x < 0})
+			break
 	# Reeds line both river banks, leaving the bridge approaches clear.
 	for row: int in range(BOUNDS.position.y, BOUNDS.end.y):
 		var near_bridge: bool = false
@@ -308,29 +410,11 @@ func _scatter(value: int) -> void:
 				var names: Array[String] = ["reed", "reeds", "reeds", "weeds", "sprouts", "cattail"]
 				cover.append({"cell": Vector2i(x, row), "name": names[rng.randi() % names.size()],
 					"mirrored": rng.randf() < 0.5})
-	# Fallen logs and stones ring each clearing, away from its entrance and the enemies.
-	for camp: Vector2i in _camp_roads:
-		var entrance := Vector2(_camp_roads[camp] - camp)
-		var seats: int = 0
-		for direction: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1),
-			Vector2(0, -1), Vector2(0, 1)]:
-			if seats >= 3:
-				break
-			if entrance.length() > 0.5 and direction.normalized().dot(entrance.normalized()) > 0.4:
-				continue
-			if rng.randf() < 0.3:
-				continue
-			var spot: Vector2i = camp + Vector2i((direction.normalized() * 4.5).round())
-			# Clearings on a through-route keep that route clear, not just the entrance.
-			if _on_path(spot):
-				continue
-			props.append({"cell": spot, "name": ["log", "log_b", "stump"][seats % 3],
-				"mirrored": direction.x > 0})
-			seats += 1
 
-func _on_path(cell: Vector2i) -> bool:
-	for y: int in range(-2, 3):
-		for x: int in range(-2, 3):
+## Keep landmark footprints and a one-cell margin off trails.
+func on_through_path(cell: Vector2i) -> bool:
+	for y: int in range(-1, 2):
+		for x: int in range(-1, 2):
 			if _paths.has(cell + Vector2i(x, y)):
 				return true
 	return false
@@ -340,6 +424,10 @@ func _cover_cluster(rng: RandomNumberGenerator, cell: Vector2i, wet: bool,
 	var names: Array[String]
 	if wet:
 		names = ["fern", "fern_b", "rush", "cattail", "mushroom", "pebble"]
+	elif cell.y < -50:
+		names = ["fern", "fern_b", "bush", "mushroom", "pebbles", "flower_white"]
+	elif cell.y > 55:
+		names = ["flowers", "flower_red", "flower_purple", "daisy", "sprouts", "weeds"]
 	else:
 		names = ["flowers", "flower_red", "flower_purple", "flower_white", "sprouts", "sprouts",
 			"weeds", "bush", "bush_small", "fern", "mushroom", "daisy", "pebbles", "weeds"]

@@ -7,11 +7,6 @@ const WET_DETAILS: Array[Rect2i] = [Rect2i(8, 176, 16, 16), Rect2i(32, 176, 16, 
 	Rect2i(56, 176, 16, 16), Rect2i(80, 176, 16, 16), Rect2i(112, 176, 16, 16)]
 const DRY_DETAILS: Array[Rect2i] = [Rect2i(72, 32, 16, 32), Rect2i(88, 32, 16, 32),
 	Rect2i(104, 32, 16, 32), Rect2i(120, 32, 16, 32), Rect2i(72, 64, 24, 16)]
-## Ruin pieces try these offsets (pixels from the clearing centre) until one is off-road.
-const RUBBLE_SPOTS: Array[Vector2] = [Vector2(30, -48), Vector2(-30, -48), Vector2(30, 56),
-	Vector2(-30, 56), Vector2(56, 0), Vector2(-56, 0)]
-const PILLAR_SPOTS: Array[Vector2] = [Vector2(-40, -8), Vector2(40, -8), Vector2(-24, -40),
-	Vector2(24, -40), Vector2(-24, 44), Vector2(24, 44)]
 @export_range(0.0, 24.0, 0.25) var preview_hour: float = 12.0:
 	set(value):
 		preview_hour = value
@@ -121,6 +116,11 @@ func _build_forest(art: RegionArt) -> void:
 		# Slight tint differences keep dense stands from reading as one stamped tile.
 		var shade: float = 0.92 + float(variation % 9) * 0.02
 		prop.modulate = Color(shade, shade + 0.01 * float(variation % 3), shade)
+		# Cool northern groves and warmer fruit woods south of the fields.
+		if cell.y < -50:
+			prop.modulate *= Color(0.78, 0.96, 1.15)
+		elif cell.y > 55 and cell.x < 60:
+			prop.modulate *= Color(1.16, 0.95, 0.79)
 	for detail: Dictionary in layout.details:
 		var sheet: String = RegionArt.SWAMP if detail.wet else RegionArt.PLAINS
 		var region: Rect2i = WET_DETAILS[detail.kind] if detail.wet else DRY_DETAILS[detail.kind]
@@ -132,41 +132,34 @@ func _build_forest(art: RegionArt) -> void:
 		art.prop(generated, item.name, Vector2(item.cell * 8) + Vector2(4, 8), item.mirrored)
 	for item: Dictionary in layout.cover:
 		art.cover(generated, item.name, Vector2(item.cell * 8) + Vector2(4, 8), item.mirrored)
-	# Stone ruins mark encounter clearings, set beside the clearing rather than on its path.
-	for index: int in range(RegionLayout.CAMPS.size()):
-		var camp: Vector2 = Vector2(RegionLayout.CAMPS[index] * 8)
-		art.prop(generated, "rubble", camp + _off_road(camp, RUBBLE_SPOTS, Vector2i(5, 1)))
-		art.prop(generated, "pillar", camp + _off_road(camp, PILLAR_SPOTS, Vector2i(1, 1)))
-
-# The first offset whose base cells (half-extent `size`) avoid every road cell.
-func _off_road(center: Vector2, offsets: Array[Vector2], size: Vector2i) -> Vector2:
-	for offset: Vector2 in offsets:
-		var base := Vector2i(((center + offset) / 8.0).floor())
-		var clear: bool = true
-		for y: int in range(-size.y - 1, 1):
-			for x: int in range(-size.x, size.x + 1):
-				clear = clear and not layout.roads.has(base + Vector2i(x, y))
-		if clear:
-			return offset
-	return offsets[0]
 
 func _spawn_enemies() -> void:
-	var scenes: Array[PackedScene] = [preload("res://game/actors/enemies/scenes/goblin.tscn"),
-		preload("res://game/actors/enemies/scenes/base_orc.tscn"),
-		preload("res://game/actors/enemies/scenes/wild_orc.tscn")]
-	var data: Array[NpcData] = [preload("res://game/resources/actors/enemies/goblin_npc_data.tres"),
-		preload("res://game/resources/actors/enemies/base_orc_npc_data.tres"),
-		preload("res://game/resources/actors/enemies/wild_orc_npc_data.tres")]
+	const ENEMY = preload("res://game/actors/npcs/base_npc.tscn")
+	const DATA: Dictionary[StringName, NpcData] = {
+		&"goblin": preload("res://game/resources/actors/enemies/goblin_npc_data.tres"),
+		&"base_orc": preload("res://game/resources/actors/enemies/base_orc_npc_data.tres"),
+		&"wild_orc": preload("res://game/resources/actors/enemies/wild_orc_npc_data.tres"),
+		&"wolf": preload("res://game/resources/actors/enemies/wolf_npc_data.tres"),
+		&"warg": preload("res://game/resources/actors/enemies/warg_npc_data.tres"),
+		&"bat": preload("res://game/resources/actors/enemies/bat_npc_data.tres"),
+		&"skeleton": preload("res://game/resources/actors/enemies/skeleton_npc_data.tres"),
+		&"zombie": preload("res://game/resources/actors/enemies/zombie_npc_data.tres"),
+	}
 	var index: int = 0
 	for spawn: Dictionary in layout.enemies:
+		var species: StringName = spawn.species
+		var data := DATA[species]
 		var label: String = "Enemy%02d" % index
 		index += 1
 		if Engine.is_editor_hint():
-			RegionArt.actor_preview(generated, data[spawn.kind], Vector2(spawn.cell * 8), label)
+			RegionArt.actor_preview(generated, data, Vector2(spawn.cell * 8), label)
 			continue
-		var npc: BaseNpc = scenes[spawn.kind].instantiate()
+		var npc: BaseNpc = ENEMY.instantiate()
 		npc.name = label
-		npc.npc_data = npc.npc_data.duplicate()
+		npc.npc_data = data.duplicate()
 		npc.npc_data.roam_radius = 16.0
 		npc.position = Vector2(spawn.cell * 8)
+		npc.set_meta(&"site_id", spawn.site_id)
+		npc.set_meta(&"slot", spawn.slot)
+		npc.set_meta(&"species", species)
 		generated.add_child(npc)

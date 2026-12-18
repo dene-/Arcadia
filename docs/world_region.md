@@ -1,8 +1,23 @@
 # Rekala region
 
-The main scene builds a 304 × 240 tile region (2,432 × 1,920 pixels). Rekala has 33 residents in twelve households. Follow the high street through the workshops, inn and market to the river. The northern lane serves the orchard and mill. The southern lane runs past the school, cemetery and strip fields. The layout draws on the lanes, enclosed house plots and cultivation ridges recorded at [Onley](https://historicengland.org.uk/listing/the-list/list-entry/1003900). Three arched stone bridges connect the woodland routes across the river. Nine forest clearings and four town approaches contain 35 goblins/orcs. The closest encounter is along the west road outside the fence. Monsters retain their existing restart behavior.
+The main scene builds a 304 × 240 tile region (2,432 × 1,920 pixels). Rekala has 33 residents in twelve households. Follow the high street through the workshops, inn and market to the river. The northern lane serves the orchard and mill. The southern lane runs past the school, cemetery and strip fields. The layout draws on the lanes, enclosed house plots and cultivation ridges recorded at [Onley](https://historicengland.org.uk/listing/the-list/list-entry/1003900). Three arched stone bridges connect the woodland routes across the river. Outer trails connect the northern crags, southern farms, eastern ruins and reed beds. The region has 27 named destinations and 66 enemies. The original 35 goblins and orcs still guard their clearings and town approaches. Wolves, wargs, bats, skeletons and zombies guard twelve more sites. High Spring and Hare Well have no resident guards. The closest encounter is along the west road outside the fence. Monsters retain their existing restart behavior.
 
 The first game launch assigns `world.region_seed` in `user://npc_world.json`. Subsequent launches recreate the same tree, ground-detail and enemy placements. Rocks, fallen wood, undergrowth and bank reeds come from a separate generator seeded from the same value, so adding them did not move existing trees or enemies. Town buildings, roads, crossings, fences and encounter landmarks are authored coordinates, independent of the seed. Named NPC IDs and persistent deaths are preserved. Older saves gain a seed without resetting their memories. The existing explicit world reset also clears the seed; do not delete a save just to change the scenery.
+
+## Wilderness quest targets
+
+`RegionLayout.generate()` builds `layout.sites` before actors spawn. Each entry has a stable ID, display title, theme, center, objective anchors and guard roster. For example, a future quest can send the player to search Lost Choir using these lookups.
+
+```gdscript
+var site: RegionLayout.Site = layout.sites[&"lost_choir"]
+var destination: Vector2 = site.position_for(&"search")
+var guards: Dictionary[StringName, StringName] = site.roster
+```
+
+- Store the site ID and role (`visit`, `search` or `escort`). Anchors are cells. `position_for` returns outdoor pixels. Resolve locations against the generated layout for the current save.
+- For a specific guard, store the site ID and local slot. The roster maps each slot to its species. Runtime enemies carry matching `site_id`, `slot` and `species` metadata. The roster describes initial spawns and stays unchanged after deaths. A future quest tracker can subscribe to the matched actor’s `died` signal. Enemy node names and display titles can change.
+- New roads and clearings trim the seeded forest locally. Reserve the apron, connect the center to the trails and keep all three anchors clear. Preserve existing IDs and slot assignments when adding sites.
+- The five new species share the melee AI and have individual movement, detection and attack timing resources. They have no drop tables yet. Quest generation, acceptance, rewards and progress persistence remain future work.
 
 ## Local art setup
 
@@ -30,7 +45,7 @@ The importer copies selected original sheets to ignored `assets/art/world_packs/
 - `region_terrain.gd` builds the ground, paths, market cobbles, animated shores, wetland, bridges and boundary collision. Each bridge has three walkable rows between the parapets. The river barrier closes the arches.
 - `region_town.gd` places buildings, trade signs, yards, stalls and residents. Kitchen plots have gates, while the grain strips follow the slope in the open. Roads cut gaps in the fences. Keep household doors clear for interior transitions and NPC spawns.
 - `region_art.gd`: cached atlas textures and the named prop catalog (`PROPS`: sheet, region, collision footprint; `GROUND_COVER`: sheet, region). Every region is whole 8 px cells around one complete sprite; footprints are in sprite-local pixels and art and collision share the footprint's bottom-centre as their origin. `prop()` registers outdoor silhouettes with the atmosphere and can mirror a prop around its footprint. Standalone props use the pack's supplied shadows. Trees sort at their feet and collide at their trunks; the windmill uses a polygon matching its base. Ground cover draws below actors and never collides.
-- `rekala_region.gd`: scene composition and save integration. Trees vary by mirroring and a slight tint; clearing ruins are placed off the clearing's road. Generated nodes appear beneath `World/Region` in the Remote tree.
+- `rekala_region.gd`: scene composition and save integration. Trees vary by region and orientation. `wilderness_site.gd` arranges landmark props and plants around through routes. Generated nodes appear beneath `World/Region` in the Remote tree.
 - `game/world/life/town_cemetery.gd` owns the reserved grave plots, headstones and name labels. Keep the six columns of plots accessible from the east gate.
 
 ### Village artwork
@@ -69,7 +84,7 @@ Use **Preview Hour** on the World node to inspect the light at different times w
 "$GODOT" --path . --script res://tools/world/capture_region.gd -- /tmp/rekala 2
 ```
 
-The second check requires the local art. It instantiates the real world with an isolated temporary save and disabled provider endpoints. It checks every resident and the 35 enemies, walkable bridge decks with closed sides, prop footprints, houses/water, unobstructed spawn spots for each household, open town gates, routes to doors, gathering points, kitchen gardens, the windmill and grave plots, intact swamp crops, the first encounter's distance from the west gate and a nearby enemy's chase decision. It never writes the player's save.
+The second check requires the local art. It instantiates the real world with an isolated temporary save and disabled provider endpoints. It checks every resident and all 66 enemies, their animation clips and roster assignments, routes to all 81 quest anchors, walkable bridge decks with closed sides, prop footprints, houses/water, unobstructed spawn spots for each household, open town gates, routes to doors, gathering points, kitchen gardens, the windmill and grave plots, intact swamp crops, the first encounter's distance from the west gate and a nearby enemy's chase decision. It never writes the player's save.
 
 The effects test needs a display and local art. It compares 3× and 6× shadows and night effects against a nearest-neighbour enlargement of a native frame, checks that overlapping cast shadows have the same shade as one shadow, and compares moving crowns and stationary trunks to the original sprites in both orientations.
 

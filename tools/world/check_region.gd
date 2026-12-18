@@ -53,8 +53,25 @@ func _run() -> void:
 	var residents: int = TownPopulation.FOUNDERS.size() + TownPopulation.MEMBERS.size()
 	if get_nodes_in_group("npc_observers").size() != residents:
 		failures.append("Expected %s residents" % residents)
-	if get_nodes_in_group("enemies").size() != 35:
-		failures.append("Expected 35 enemies")
+	if get_nodes_in_group("enemies").size() != 66:
+		failures.append("Expected 66 enemies")
+	var navigation: WorldNavigation = world.get_node("Region/WorldNavigation")
+	for site: RegionLayout.Site in world.layout.sites.values():
+		for role: StringName in site.anchors:
+			var target := site.position_for(role)
+			var route := navigation.outdoors.route(RegionLayout.PLAYER_SPAWN, target)
+			if not navigation.outdoors.clear_at(target) or route.is_empty() or route[-1] != target:
+				failures.append("Quest target unreachable: %s/%s" % [site.id, role])
+	for guard: BaseNpc in get_nodes_in_group("enemies"):
+		var site: RegionLayout.Site = world.layout.sites[guard.get_meta(&"site_id")]
+		if site.roster[guard.get_meta(&"slot")] != guard.get_meta(&"species"):
+			failures.append("Wrong roster for %s" % guard.name)
+		if not navigation.outdoors.clear_at(guard.global_position):
+			failures.append("Blocked spawn: %s" % guard.name)
+		var frames := guard.npc_data.sprite_frames
+		for clip: StringName in [&"idle", &"walk", &"attack", &"hurt", &"die"]:
+			if not frames.has_animation(clip) or frames.get_frame_count(clip) == 0:
+				failures.append("Missing %s on %s" % [clip, guard.name])
 	var enemy: BaseNpc = world.get_node("Region/Enemy27")
 	var player: BasePlayer = world.get_node("BasePlayer")
 	var west_gate := Vector2(RegionTown.FENCE_LEFT * 8, 32)

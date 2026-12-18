@@ -62,9 +62,14 @@ func theme(point: Vector2, space: StringName) -> String:
 		if trading and point.distance_to(RegionLayout.TOWN_PLACES.market) < 70:
 			return "market"
 		return "lanterns" if sky.night else "rekala"
-	for camp: Vector2i in RegionLayout.CAMPS:
-		if cell.distance_squared_to(camp) <= 64:
-			return "stones"
+	if layout != null:
+		for id: StringName in layout.sites:
+			var site := layout.sites[id]
+			if cell.distance_squared_to(site.center) <= 64:
+				if site.theme == &"barrow":
+					return "cemetery"
+				if site.theme in [&"ruins", &"shrine", &"forge", &"watch"]:
+					return "stones"
 	return "canopy" if sky.night else "woods"
 
 func ambience(point: Vector2, space: StringName) -> Dictionary:
