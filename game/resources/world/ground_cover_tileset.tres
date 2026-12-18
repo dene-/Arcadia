@@ -1,7 +1,7 @@
-[gd_resource type="TileSet" format=3]
+[gd_resource type="TileSet" format=3 uid="uid://dnm6ontkqc5jv"]
 
-[ext_resource type="Script" path="res://game/world/region/pack_atlas.gd" id="1_7xsvw"]
-[ext_resource type="Texture2D" path="res://assets/art/tilesets/towns/rekala.png" id="2_5cnq6"]
+[ext_resource type="Script" uid="uid://bqpeu232cbfc" path="res://game/world/region/pack_atlas.gd" id="1_7xsvw"]
+[ext_resource type="Texture2D" uid="uid://di4v1gwev6vf1" path="res://assets/art/tilesets/towns/rekala.png" id="2_5cnq6"]
 
 [sub_resource type="AtlasTexture" id="Local_222"]
 script = ExtResource("1_7xsvw")

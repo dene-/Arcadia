@@ -1,6 +1,6 @@
-[gd_resource type="TileSet" format=3]
+[gd_resource type="TileSet" format=3 uid="uid://bspps6m4thbjn"]
 
-[ext_resource type="Texture2D" path="res://assets/art/tilesets/towns/rekala.png" id="1_u0ekp"]
+[ext_resource type="Texture2D" uid="uid://di4v1gwev6vf1" path="res://assets/art/tilesets/towns/rekala.png" id="1_u0ekp"]
 
 [sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_1awcd"]
 resource_name = "rekala"

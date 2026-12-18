@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://0jpkdben81jh"]
 
 [ext_resource type="Theme" uid="uid://cl6x7v62ql3jl" path="res://assets/art/ui/theme.tres" id="1_ic0uy"]
-[ext_resource type="Script" path="res://game/world/world.gd" id="1_x6m2n"]
+[ext_resource type="Script" uid="uid://dmo6fmxh10pab" path="res://game/world/world.gd" id="1_x6m2n"]
 [ext_resource type="PackedScene" uid="uid://c22fi8t3oskwr" path="res://game/actors/player/base_player.tscn" id="2_5m4im"]
 [ext_resource type="Texture2D" uid="uid://567r0anaxg4x" path="res://assets/art/ui/Selectors/_Selectors.png" id="4_k3n1d"]
 [ext_resource type="Script" uid="uid://bretixo0k4ska" path="res://game/resources/actors/player_data.gd" id="6_player_data_script"]
@@ -11,12 +11,10 @@
 [ext_resource type="Resource" uid="uid://c8jt4q02ed31b" path="res://game/items/inventory/player_inventory.tres" id="20_player_inventory"]
 [ext_resource type="Script" uid="uid://cv82xrxas6nla" path="res://game/ui/hud/player_health_bar.gd" id="21_player_health_bar"]
 [ext_resource type="SpriteFrames" uid="uid://bmsvbdbr8k7mm" path="res://game/resources/animation/player_sprite_frames.tres" id="22_player_frames"]
-
 [ext_resource type="PackedScene" path="res://game/world/scenes/region.tscn" id="23_region"]
 
 [sub_resource type="Resource" id="Resource_player_data"]
 script = ExtResource("6_player_data_script")
-move_speed = 40.0
 max_health = 15
 attack_damage = 2
 combat_layers = ExtResource("7_70uel")
@@ -156,6 +154,10 @@ visible = false
 player_path = NodePath("../BasePlayer")
 inventory_data = ExtResource("20_player_inventory")
 
-[node name="Region" parent="." instance=ExtResource("23_region")]
+[node name="Region" parent="." unique_id=87862445 instance=ExtResource("23_region")]
+
+[node name="Windmill" parent="Region/Houses" index="12"]
+frame_progress = 0.05992699
+offset = Vector2(-44, -96)
 
 [editable path="Region"]

@@ -175,6 +175,18 @@ region = Rect2(498, 435, 12, 9)
 atlas = ExtResource("1_ui")
 region = Rect2(498, 435, 12, 9)
 
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_tag_cream"]
+content_margin_left = 5.0
+content_margin_top = 2.0
+content_margin_right = 5.0
+content_margin_bottom = 2.0
+texture = ExtResource("6_tags")
+texture_margin_left = 5.0
+texture_margin_top = 2.0
+texture_margin_right = 5.0
+texture_margin_bottom = 2.0
+region_rect = Rect2(16, 194, 48, 12)
+
 [sub_resource type="StyleBoxTexture" id="StyleBoxTexture_slot"]
 texture = ExtResource("1_ui")
 texture_margin_left = 4.0
@@ -193,9 +205,6 @@ region_rect = Rect2(561, 65, 14, 14)
 modulate_color = Color(1, 1, 1, 0.5)
 draw_center = false
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hover"]
-bg_color = Color(1, 0.89, 0.59, 0.2)
-
 [sub_resource type="StyleBoxTexture" id="StyleBoxTexture_slot_selected"]
 texture = ExtResource("1_ui")
 texture_margin_left = 4.0
@@ -205,29 +214,8 @@ texture_margin_bottom = 4.0
 region_rect = Rect2(561, 65, 14, 14)
 draw_center = false
 
-[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_tag_cream"]
-content_margin_left = 5.0
-content_margin_top = 2.0
-content_margin_right = 5.0
-content_margin_bottom = 2.0
-texture = ExtResource("6_tags")
-texture_margin_left = 5.0
-texture_margin_top = 2.0
-texture_margin_right = 5.0
-texture_margin_bottom = 2.0
-region_rect = Rect2(16, 194, 48, 12)
-
-[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_tag_red"]
-content_margin_left = 5.0
-content_margin_top = 2.0
-content_margin_right = 5.0
-content_margin_bottom = 2.0
-texture = ExtResource("6_tags")
-texture_margin_left = 5.0
-texture_margin_top = 2.0
-texture_margin_right = 5.0
-texture_margin_bottom = 2.0
-region_rect = Rect2(16, 162, 48, 12)
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hover"]
+bg_color = Color(1, 0.89, 0.59, 0.2)
 
 [sub_resource type="StyleBoxTexture" id="StyleBoxTexture_panel_secondary"]
 content_margin_left = 6.0
@@ -270,6 +258,18 @@ region_rect = Rect2(64, 272, 48, 48)
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_lvrds"]
 bg_color = Color(0.6, 0.6, 0.6, 0)
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_tag_red"]
+content_margin_left = 5.0
+content_margin_top = 2.0
+content_margin_right = 5.0
+content_margin_bottom = 2.0
+texture = ExtResource("6_tags")
+texture_margin_left = 5.0
+texture_margin_top = 2.0
+texture_margin_right = 5.0
+texture_margin_bottom = 2.0
+region_rect = Rect2(16, 162, 48, 12)
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_tab_close"]
 atlas = ExtResource("5_icons")

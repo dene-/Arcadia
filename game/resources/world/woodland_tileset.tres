@@ -1,6 +1,6 @@
-[gd_resource type="TileSet" format=3]
+[gd_resource type="TileSet" format=3 uid="uid://jdl01l0i8vkp"]
 
-[ext_resource type="Script" path="res://game/world/region/pack_atlas.gd" id="1_nh5yy"]
+[ext_resource type="Script" uid="uid://bqpeu232cbfc" path="res://game/world/region/pack_atlas.gd" id="1_nh5yy"]
 
 [sub_resource type="AtlasTexture" id="Local_127"]
 script = ExtResource("1_nh5yy")
