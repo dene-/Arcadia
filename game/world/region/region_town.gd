@@ -172,8 +172,8 @@ func _building(parent: Node2D, building: Dictionary, label: String) -> void:
 	var base := Vector2(40 + building.extra * 8, 18)
 	var house := art.village(parent, frame, foot, base)
 	house.name = label
-	var shade := Rect2i(building.extra * 56, 272, 112, 32)
-	art.village(parent, shade, foot + Vector2(0, 7)).z_index = -2
+	if art.atmosphere != null and not RegionLayout.OUTBUILDINGS.has(building):
+		art.atmosphere.windows(house)
 
 # The schoolhouse: a long pale building with a notice board, and the children's play
 # green across its lane.
@@ -221,8 +221,11 @@ func _square(parent: Node2D) -> void:
 	var stalls: Array[Vector2] = [Vector2(-38, 18), Vector2(-4, 18), Vector2(52, 8)]
 	for index: int in range(stalls.size()):
 		var foot := market + stalls[index]
-		art.ground_shadow(parent, foot, 2)
-		art.village(parent, Rect2i(index * 32, 216, 32, 32), foot, Vector2(26, 9))
+		var stall := art.village(parent, Rect2i(index * 32, 216, 32, 32), foot, Vector2(26, 9))
+		if index != 1 and art.atmosphere != null:
+			# A hanging oil lamp just below the awning.
+			art.village(stall, Rect2i(132, 220, 8, 8), Vector2(-12, -12))
+			art.atmosphere.lamp(foot + Vector2(-12, -16), 35.0)
 	art.prop(parent, "crate", market + Vector2(-55, 29))
 	art.prop(parent, "bucket", market + Vector2(-20, 23))
 	art.prop(parent, "milk_can", market + Vector2(30, 20))
@@ -239,6 +242,8 @@ func _gardens(parent: Node2D) -> void:
 	for x: int in range(56, 64):
 		atlas.create_tile(Vector2i(x, 29))
 	crops.tile_set.add_source(atlas, 0)
+	if art.atmosphere != null:
+		crops.material = art.atmosphere.crops
 	parent.add_child(crops)
 	var beds: Array[Rect2i] = [FIELD]
 	beds.append_array(GARDENS)
@@ -272,6 +277,8 @@ func _farm(parent: Node2D) -> void:
 	mill.sprite_frames.set_animation_speed(&"default", 2.0)
 	parent.add_child(mill)
 	mill.play()
+	if art.atmosphere != null:
+		art.atmosphere.windmill(mill)
 	var body := StaticBody2D.new()
 	body.collision_layer = 1
 	body.collision_mask = 0
@@ -312,7 +319,10 @@ func _trees(parent: Node2D) -> void:
 
 func _hedge(parent: Node2D, foot: Vector2, variant: int) -> void:
 	var frame := Rect2i(320 + (variant % 6) * 24, 216, 24, 16)
-	art.village(parent, frame, foot).z_index = -3
+	var hedge := art.village(parent, frame, foot)
+	hedge.z_index = -3
+	if art.atmosphere != null:
+		hedge.material = art.atmosphere.grasses
 
 # Keep the six columns of reserved burial plots free. A flagstone walk follows the
 # southern edge to the old markers, with a candle niche at the head of the plots.
@@ -338,11 +348,9 @@ func _yards(parent: Node2D) -> void:
 	for foot: Vector2 in [Vector2(-77, -69), Vector2(208, -58), Vector2(-151, 119)]:
 		art.village(parent, Rect2i(320, 232, 48, 24), foot)
 	for foot: Vector2 in [Vector2(275, -103), Vector2(338, 206), Vector2(-326, 152)]:
-		art.ground_shadow(parent, foot, 2)
 		art.village(parent, Rect2i(368, 232, 40, 24), foot, Vector2(26, 7))
 	for foot: Vector2 in [Vector2(26, -38), Vector2(27, -52), Vector2(-166, -154),
 			Vector2(224, -132), Vector2(246, 112), Vector2(-180, 95)]:
-		art.ground_shadow(parent, foot, 0)
 		art.village(parent, Rect2i(408, 232, 16, 16), foot, Vector2(11, 6))
 	for foot: Vector2 in [Vector2(-264, -193), Vector2(138, -161), Vector2(-65, 330),
 			Vector2(-103, 70), Vector2(286, 204)]:
@@ -414,7 +422,10 @@ func _gate_markers(parent: Node2D, cells: Dictionary[Vector2i, bool]) -> void:
 		for delta: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
 			neighbours += int(cells.has(cell + delta))
 		if neighbours == 1:
-			art.village(parent, Rect2i(128, 216, 16, 24), Vector2(cell * 8) + Vector2(4, 8))
+			var foot := Vector2(cell * 8) + Vector2(4, 8)
+			art.village(parent, Rect2i(128, 216, 16, 24), foot)
+			if art.atmosphere != null:
+				art.atmosphere.lamp(foot - Vector2(0, 15), 48.0)
 
 func _on_road(layout: RegionLayout, cell: Vector2i) -> bool:
 	for y: int in range(-1, 2):

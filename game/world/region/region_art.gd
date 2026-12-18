@@ -100,6 +100,7 @@ const GROUND_COVER: Dictionary[String, Array] = {
 }
 const REKALA: Texture2D = preload("res://assets/art/tilesets/towns/rekala.png")
 
+var atmosphere: RegionAtmosphere
 var _textures: Dictionary[String, Texture2D] = {}
 var _offsets: Dictionary[String, Vector2] = {}
 var _shadowed: Dictionary[String, bool] = {}
@@ -152,7 +153,16 @@ func prop(parent: Node2D, prop_name: String, foot: Vector2, mirrored: bool = fal
 	if mirrored:
 		art.flip_h = true
 		art.offset.x = -art.offset.x - entry[1].size.x
-	_add_shadow(parent, art, entry[0], entry[1])
+	if atmosphere != null:
+		var footprint: Rect2 = entry[2]
+		if footprint.has_area():
+			atmosphere.cast(art, footprint.size)
+		if prop_name in ["tree", "tree_fruit", "willow"]:
+			art.material = atmosphere.canopy
+		elif prop_name == "furnace":
+			atmosphere.lamp(foot - Vector2(0, 5), 38.0)
+	else:
+		_add_shadow(parent, art, entry[0], entry[1])
 	return art
 
 ## Ground cover drawn beneath actors, without collision.
@@ -162,6 +172,8 @@ func cover(parent: Node2D, cover_name: String, foot: Vector2, mirrored: bool = f
 	if mirrored:
 		art.flip_h = true
 		art.offset.x = -art.offset.x - entry[1].size.x
+	if atmosphere != null and cover_name not in ["pebble", "pebbles", "mushroom"]:
+		art.material = atmosphere.grasses
 	return art
 
 func decoration(parent: Node2D, sheet: String, region: Rect2i, foot: Vector2) -> Sprite2D:
@@ -181,11 +193,9 @@ func village(parent: Node2D, region: Rect2i, foot: Vector2, base: Vector2 = Vect
 	parent.add_child(item)
 	if base != Vector2.ZERO:
 		barrier(item, Vector2(0, -base.y * 0.5), base)
+		if atmosphere != null:
+			atmosphere.cast(item, base)
 	return item
-
-func ground_shadow(parent: Node2D, foot: Vector2, size: int) -> void:
-	var shade := village(parent, Rect2i(448, 248 + 16 * size, 48, 16), foot + Vector2(-3, 5))
-	shade.z_index = -2
 
 ## Wooden farm fencing along `cells` (8px terrain cells). Joints, corners and rail ends
 ## follow the neighbouring cells; straight runs share one collision strip each.
@@ -206,7 +216,10 @@ func fence(parent: Node2D, cells: Dictionary[Vector2i, bool]) -> void:
 			region = Rect2i(0, 256, 8, 8)
 		elif mask == 3 and cell.y % 3 == 0:
 			region = Rect2i(8, 256, 8, 8)
-		village(runs, region, Vector2(cell * 8) + Vector2(4, 8))
+		var foot := Vector2(cell * 8) + Vector2(4, 8)
+		village(runs, region, foot)
+		if atmosphere != null:
+			atmosphere.contact(foot, Vector2(7, 3))
 		# Horizontal collision covers the rail's base; vertical posts block their own column.
 		if left or right or not (up or down):
 			if not left:

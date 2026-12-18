@@ -49,6 +49,7 @@ var _initialized: bool = false
 # id -> sociability trait, read once: needs advance every frame.
 var _sociability: Dictionary[String, float] = {}
 var _light: CanvasModulate
+var _atmosphere: RegionAtmosphere
 var _clock: Label
 
 func _ready() -> void:
@@ -117,8 +118,8 @@ func _ready() -> void:
 	add_child(funerals)
 	for id: String in ids:
 		_restore_brain(_actors[id], id)
-	_light = CanvasModulate.new()
-	add_child(_light)
+	_atmosphere = get_parent().get_node("Atmosphere")
+	_light = _atmosphere.ambient
 	var overlay := CanvasLayer.new()
 	add_child(overlay)
 	# A fixed-width HUD tag level with the health bar; the width fits "Day 99  23:59".
@@ -217,12 +218,10 @@ func _process(delta: float) -> void:
 
 func _update_environment() -> void:
 	_clock.text = save_game.life.clock_text()
-	var hour: float = fmod(save_game.life.minute / 60.0, 24.0)
-	var daylight: float = smoothstep(5.0, 8.0, hour) * (1.0 - smoothstep(18.0, 21.0, hour))
-	_light.color = Color(0.48, 0.53, 0.7).lerp(Color.WHITE, daylight)
+	var indoors: bool = false
 	for player: BasePlayer in get_tree().get_nodes_in_group(&"players"):
-		if player.world_space != &"outdoors":
-			_light.color = Color(1, 0.96, 0.88)
+		indoors = indoors or player.world_space != &"outdoors"
+	_atmosphere.set_minute(save_game.life.minute, indoors)
 
 func _exit_tree() -> void:
 	decisions.request_settled.disconnect(_on_request_settled)
