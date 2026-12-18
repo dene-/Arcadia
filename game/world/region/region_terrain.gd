@@ -7,28 +7,163 @@ extends RefCounted
 const PLAINS: TileSet = preload("res://game/resources/world/plains_tileset.tres")
 const TILE_TEXTURE: Texture2D = preload("res://assets/art/tilesets/forgotten_plains/Minifantasy_ForgottenPlainsTiles.png")
 
+const UNDERGROWTH: Texture2D = preload("res://assets/art/tilesets/towns/undergrowth.png")
+enum Detail { GRASS, FLOWERS, FERN, RUSH, TWIG, LEAVES, GRAVEL, ROCKS, STRAW, TRACK }
+
+const MARKET_ROW: int = 14
+
+const LANES: Texture2D = preload("res://assets/art/tilesets/towns/lanes.png")
+## Atlas order. Bits run NW to SE, including the centre. Disconnected diagonals are ignored.
+const MASKS: Array[int] = [
+	18, 26, 58, 50, 442, 59, 62, 250, 27, 191, 63, 54,
+	146, 154, 186, 178, 155, 255, 447, 182, 219, 254, 0, 446,
+	144, 152, 184, 176, 218, 507, 510, 434, 251, 511, 443, 438,
+	16, 24, 56, 48, 190, 248, 440, 187, 216, 504, 506, 432,
+]
+
 func build(parent: Node2D, layout: RegionLayout) -> void:
-	var ground := TileMapLayer.new()
-	ground.name = "Ground"
-	ground.tile_set = PLAINS
-	ground.z_index = -10
-	parent.add_child(ground)
+	var tiles := TileSet.new()
+	tiles.tile_size = Vector2i(8, 8)
+	var atlas := TileSetAtlasSource.new()
+	atlas.texture = LANES
+	atlas.texture_region_size = tiles.tile_size
+	for y: int in range(16):
+		for x: int in range(12):
+			atlas.create_tile(Vector2i(x, y))
+	tiles.add_source(atlas, 0)
+	var ground := _layer(parent, tiles, "Ground", -12)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = layout.region_seed
 	for y: int in range(RegionLayout.BOUNDS.position.y, RegionLayout.BOUNDS.end.y):
 		for x: int in range(RegionLayout.BOUNDS.position.x, RegionLayout.BOUNDS.end.x):
-			ground.set_cell(Vector2i(x, y), 1, Vector2i(rng.randi_range(1, 4), 1))
-	var roads: Array[Vector2i] = []
-	roads.assign(layout.roads.keys())
+			ground.set_cell(Vector2i(x, y), 0, Vector2i(rng.randi_range(0, 11), 15))
+	# Run earth beneath the entire market so worn cobble edges never reveal grass seams.
+	var paths := _layer(parent, tiles, "Paths", -11)
+	var paved: Dictionary[Vector2i, bool] = {}
+	var dirt: Dictionary[Vector2i, bool] = layout.roads.duplicate()
+	for cell: Vector2i in layout.stone:
+		paved[cell] = true
+		dirt[cell] = true
+	var soil: Dictionary[Vector2i, bool] = {}
 	for field: Rect2i in [RegionTown.FIELD] + RegionTown.GARDENS:
 		for y: int in range(field.position.y, field.end.y):
 			for x: int in range(field.position.x, field.end.x):
-				roads.append(Vector2i(x, y))
-	ground.set_cells_terrain_connect(roads, 0, 0)
-	ground.set_cells_terrain_connect(layout.stone, 0, 2)
+				soil[Vector2i(x, y)] = true
+	_surface(paths, dirt, 0)
+	_surface(_layer(parent, tiles, "Cobbles", -10), paved, 5)
+	_surface(paths, soil, 10)
 	_build_swamp(parent, layout)
 	_build_river(parent, layout)
+	_ground_details(parent, layout, tiles, paved, soil)
 	_build_boundary(parent)
+
+# One static layer beneath the bridge, crops, cast shadows and swaying plants. Sample
+# patches independently of world generation so dressing never changes spawns or routes.
+func _ground_details(parent: Node2D, layout: RegionLayout, tiles: TileSet,
+		paved: Dictionary[Vector2i, bool], soil: Dictionary[Vector2i, bool]) -> void:
+	var atlas := TileSetAtlasSource.new()
+	atlas.texture = UNDERGROWTH
+	atlas.texture_region_size = tiles.tile_size
+	for row: int in Detail.size():
+		for column: int in 8:
+			atlas.create_tile(Vector2i(column, row))
+	# The two rows below the small details are double-width flower and fern clumps.
+	for row: int in [10, 12]:
+		for column: int in [0, 2, 4, 6]:
+			atlas.create_tile(Vector2i(column, row), Vector2i(2, 2))
+	for column: int in 8:
+		atlas.create_tile(Vector2i(column, MARKET_ROW))
+	tiles.add_source(atlas, 1)
+	var layer := _layer(parent, tiles, "GroundDetails", -9)
+	var shade: Dictionary[Vector2i, bool] = {}
+	for tree: Dictionary in layout.trees:
+		for offset: Vector2i in [Vector2i.LEFT, Vector2i.ZERO, Vector2i.DOWN, Vector2i(-1, 1)]:
+			shade[tree.cell + offset] = true
+	var patches := FastNoiseLite.new()
+	patches.seed = layout.region_seed
+	patches.frequency = 0.095
+	var bounds := RegionLayout.BOUNDS.grow(-1)
+	for y: int in range(bounds.position.y, bounds.end.y):
+		var river: int = RegionLayout.river_left_at(y) + 4
+		for x: int in range(bounds.position.x, bounds.end.x):
+			var cell := Vector2i(x, y)
+			var bank: int = absi(x - river)
+			if bank <= 5 or soil.has(cell):
+				continue
+			var roll: int = absi(hash(Vector3i(x, y, layout.region_seed)))
+			if paved.has(cell):
+				if roll % 100 < 9:
+					layer.set_cell(cell, 1, Vector2i((roll >> 8) % 4, MARKET_ROW))
+				continue
+			var patch: float = patches.get_noise_2d(x, y)
+			var road: bool = layout.roads.has(cell)
+			if roll % 100 >= (14.0 if road else 24.0 + patch * 46.0):
+				continue
+			var choice: int = (roll >> 8) % 10
+			if not road and bank > 9 and patch > 0.02 and choice == 0 \
+					and not _touches_path(cell, layout, paved, soil):
+				var flowers: bool = not shade.has(cell) and not RegionLayout.is_swamp(cell)
+				layer.set_cell(cell, 1, Vector2i(((roll >> 16) % 4) * 2, 10 if flowers else 12))
+				continue
+			var kind: int = Detail.GRASS
+			if road:
+				kind = Detail.GRAVEL if choice < 4 else Detail.TRACK
+			elif bank <= 8 or RegionLayout.is_swamp(cell):
+				kind = Detail.RUSH if choice < 6 else Detail.FERN
+			elif shade.has(cell):
+				kind = Detail.TWIG if choice < 3 else Detail.LEAVES
+			elif RegionTown.FIELD.grow(3).has_point(cell):
+				kind = Detail.STRAW
+			elif choice < 2:
+				kind = Detail.ROCKS
+			elif choice < 5:
+				kind = Detail.FLOWERS if patch > 0.24 else Detail.FERN
+			layer.set_cell(cell, 1, Vector2i((roll >> 16) % 8, kind))
+
+	# Splash marks below the bucket and a few dropped apples at the stalls.
+	var well: Vector2i = layer.local_to_map(RegionTown.WELL)
+	layer.set_cell(well + Vector2i.LEFT, 1, Vector2i(4, MARKET_ROW))
+	layer.set_cell(well + Vector2i.DOWN, 1, Vector2i(5, MARKET_ROW))
+	for index: int in RegionTown.STALL_OFFSETS.size():
+		var foot: Vector2 = RegionLayout.TOWN_PLACES.market + RegionTown.STALL_OFFSETS[index]
+		layer.set_cell(layer.local_to_map(foot + Vector2(-9, 4)), 1, Vector2i(6 + index % 2, MARKET_ROW))
+
+func _touches_path(cell: Vector2i, layout: RegionLayout, paved: Dictionary[Vector2i, bool],
+		soil: Dictionary[Vector2i, bool]) -> bool:
+	for y: int in range(-1, 2):
+		for x: int in range(-1, 2):
+			var other := cell + Vector2i(x, y)
+			if layout.roads.has(other) or paved.has(other) or soil.has(other):
+				return true
+	return false
+
+func _layer(parent: Node2D, tiles: TileSet, label: String, depth: int) -> TileMapLayer:
+	var layer := TileMapLayer.new()
+	layer.name = label
+	layer.tile_set = tiles
+	layer.z_index = depth
+	parent.add_child(layer)
+	return layer
+
+func _surface(layer: TileMapLayer, cells: Dictionary[Vector2i, bool], row: int) -> void:
+	for cell: Vector2i in cells:
+		var index: int = MASKS.find(_mask(cells, cell))
+		if index == 33:
+			index = 48 + absi(hash(cell)) % 12
+		layer.set_cell(cell, 0, Vector2i(index % 12, row + floori(index / 12.0)))
+
+func _mask(cells: Dictionary[Vector2i, bool], cell: Vector2i) -> int:
+	var bits: int = 0
+	for y: int in range(-1, 2):
+		for x: int in range(-1, 2):
+			bits <<= 1
+			if not cells.has(cell + Vector2i(x, y)):
+				continue
+			if x * y != 0 and (not cells.has(cell + Vector2i(x, 0)) \
+					or not cells.has(cell + Vector2i(0, y))):
+				continue
+			bits |= 1
+	return bits
 
 func _build_swamp(parent: Node2D, layout: RegionLayout) -> void:
 	var swamp := TileMapLayer.new()
@@ -99,6 +234,9 @@ func _build_river(parent: Node2D, layout: RegionLayout) -> void:
 		if not layout.is_bridge(Vector2i(left, y)):
 			RegionArt.barrier(parent, Vector2((left + 4.5) * 8, y * 8 + 4), Vector2(56, 8))
 	water.set_cells_terrain_connect(cells, 0, 0)
+	# The temporary grass neighbours guide shore selection only.
+	for cell: Vector2i in water.get_used_cells_by_id(0, Vector2i(1, 1)):
+		water.erase_cell(cell)
 	for bridge: int in RegionLayout.BRIDGES:
 		_build_bridge(parent, bridge)
 

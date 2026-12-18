@@ -105,7 +105,7 @@ func begin_task_travel(npc: Object, npc_id: String, space: StringName, point: Ve
 	_next_leg(npc, npc_id)
 	return true
 
-## A one-cell step near where the resident stands, as an idle gesture of the owning task. It
+## A local step or short outing around the task's destination. It
 ## reserves no space and crosses no door, so it fails when the target cell is not walkable
 ## right there; the journey then completes like any other for `task_travel_state`.
 func begin_task_nudge(npc: Object, npc_id: String, point: Vector2, owner_task_id: String) -> bool:
@@ -113,7 +113,8 @@ func begin_task_nudge(npc: Object, npc_id: String, point: Vector2, owner_task_id
 		return false
 	var navigation: TownNavigation = navigation_for((npc as BaseNpc).world_space)
 	var target: Vector2 = navigation.nearest(point)
-	if target.distance_to(point) > TownNavigation.CELL_SIZE or target.distance_to(npc.global_position) < 4.0:
+	if target.distance_to(point) > TownNavigation.CELL_SIZE or target.distance_to(npc.global_position) < 4.0 \
+			or not navigation.can_travel(npc.global_position, target):
 		return false
 	_residents[npc_id] = weakref(npc)
 	_journeys[npc_id] = {"owner": owner_task_id, "npc": weakref(npc), "space": npc.world_space,
@@ -205,6 +206,9 @@ func move_player(player: BasePlayer, destination: StringName) -> void:
 		camera.limit_bottom = int(room.global_position.y) + 80
 	camera.reset_smoothing()
 	camera.force_update_scroll()
+	# Reset after applying the destination limits. Otherwise the newly lit scene
+	# renders from an interpolated camera position between the two spaces.
+	camera.reset_physics_interpolation()
 
 func _next_leg(npc: BaseNpc, id: String) -> void:
 	var journey: Dictionary = _journeys[id]

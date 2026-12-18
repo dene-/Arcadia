@@ -51,6 +51,7 @@ var _woke_world_minute: float = -100.0
 var _woke_space: StringName
 var _wake_reason: String = ""
 var _player_noticed: bool = false
+var _next_glance_check: int = 0
 
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _patrol_index: int = 0
@@ -622,8 +623,15 @@ func glance_at_nearby_player() -> void:
 		if brain != null and brain.controller.current != null \
 				and brain.controller.current.kind == &"social":
 			return # Residents in a session keep facing their partner.
+		if Time.get_ticks_msec() < _next_glance_check:
+			return
+		_next_glance_check = Time.get_ticks_msec() + 250
+		if not NpcPerception.can_see(self, player):
+			return
 		_player_noticed = true
 		set_facing_from_direction(toward)
+		if brain != null:
+			brain.notice_player(toward)
 
 func yield_to_approaching_player(delta: float) -> bool:
 	if movement_navigation == null or npc_data.ai_enabled or _dialog_locked or _sleeping:
@@ -697,8 +705,8 @@ func choose_idle_duration() -> float:
 
 func choose_roam_state() -> StringName:
 	if daily_routine != null:
-		# Residents who are fleeing danger or running for a guard do not stroll.
-		return &"run" if daily_routine.activity in ["seek_guard", "shelter"] else &"walk"
+		# Children run at play. Adults hurry in emergencies.
+		return &"run" if daily_routine.activity in ["seek_guard", "shelter", "play"] else &"walk"
 	if npc_data.roam_radius <= 0.0 and npc_data.patrol_points.is_empty():
 		return &"idle"
 
@@ -778,6 +786,9 @@ func resolve_animation_name(animation_name: StringName) -> StringName:
 	if npc_data.sprite_frames == null:
 		return &""
 
+	if animation_name == &"idle" and daily_routine != null and daily_routine.activity == "work" \
+			and npc_data.sprite_frames.has_animation(&"work") and earns_work_credit():
+		return &"work"
 	if npc_data.sprite_frames.has_animation(animation_name):
 		return animation_name
 

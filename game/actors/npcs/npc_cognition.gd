@@ -24,7 +24,10 @@ func _ready() -> void:
 	saves.name = "Saves"
 	saves.save_game = save_game
 	add_child(saves)
-	backend = DialogBackendClient.new()
+	var local := NpcLocalPolicy.new()
+	local.world = save_game
+	local.use_models = OS.get_environment("ARCADIA_AI") == "1"
+	backend = local
 	add_child(backend)
 	decisions = NpcDecisionService.new()
 	decisions.transport = backend

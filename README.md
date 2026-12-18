@@ -33,6 +33,17 @@ Run script checks for changed `.gd` files and a short smoke test after scene, re
 
 See [Godot testing](docs/godot_testing.md) for test authoring and validation.
 
+## Talking to residents
+
+The town runs offline by default. Press **E** near a resident. Click a reply or select
+one with **Up/Down** and confirm with **E** or **Enter**. Use **Left/Right** or **More**
+to browse topics. **Goodbye** asks the resident to part ways and **Esc** closes immediately.
+
+For optional model-assisted decisions and free typing, start the [dialog server](tools/server/README.md)
+and launch Godot with the environment variable `ARCADIA_AI=1`. Leave it unset for local
+play. If the server becomes unavailable, conversation switches back to choices.
+See [town life](docs/town_life.md) for relationships, daily work, seasons and saves.
+
 ## AI development tools
 
 Read [AGENTS.md](AGENTS.md) for the shared Codex and Copilot workflow.

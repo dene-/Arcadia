@@ -23,6 +23,8 @@ const SILENCE: String = "silence"
 const DOUBTED_BELIEF: float = 0.3
 static var _id_pattern: RegEx
 var state: TownLifeState
+var population: TownPopulation
+var economy: TownEconomy
 var store: NpcMemoryStore
 var decisions: NpcDecisionService
 var seed_value: int
@@ -68,6 +70,58 @@ func _sheltering(id: String) -> bool:
 
 func diagnostics(id: String) -> Dictionary:
 	return _diagnostics.get(id, {}).duplicate(true)
+
+## Rotate initiators, then let each choose one visible neighbor. A listener can decline
+## independently without revealing their feelings to the initiator.
+func mingle(residents: Array[BaseNpc]) -> void:
+	var available: Dictionary[String, BaseNpc] = {}
+	var people: Dictionary[String, Dictionary] = {}
+	for npc: BaseNpc in residents:
+		var id: String = String(npc.get_npc_profile().npc_id)
+		if is_busy(id) or npc.daily_routine.activity == "rest" or not npc.can_follow_routine():
+			continue
+		var person: Dictionary = state.get_person(id)
+		if person.social_after > state.minute or NpcSafetyState.sheltering(person.safety, state.minute):
+			continue
+		var brain: NpcBrain = _brain(id)
+		if brain != null and brain.accepts_conversation():
+			available[id] = npc
+			people[id] = person
+	var ids: Array[String] = available.keys()
+	for index: int in ids.size():
+		if _sessions.size() >= MAX_SESSIONS:
+			break
+		var id: String = ids[(index + int(state.minute)) % ids.size()]
+		if not available.has(id):
+			continue
+		var first: BaseNpc = available[id]
+		var traits: Dictionary = first.get_npc_profile().social_traits
+		var reach: float = NpcTemperament.attention_range(traits, RANGE)
+		var company: NpcCompany
+		var best: String = ""
+		var highest: float = -INF
+		for other: String in available:
+			var second: BaseNpc = available[other]
+			var distance: float = first.global_position.distance_to(second.global_position)
+			if id == other or distance > reach or not NpcPerception.can_see(first, second):
+				continue
+			if NpcCompany.wary(state.minds.get_mind(other).relationships.get_relationship(id)):
+				continue
+			if company == null:
+				company = NpcCompany.new(state.minds.get_mind(id), traits, people[id].recent_social, state.minute)
+			var score: float = company.preference(other) - 0.15 * distance / RANGE
+			if people[id].get("companion") == other:
+				score += 1.0
+			if score > highest:
+				highest = score
+				best = other
+		if not best.is_empty():
+			var previous: int = _serial
+			consider(first, available[best])
+			# Even a synchronously declined invitation consumes both cooldowns.
+			if previous != _serial:
+				available.erase(id)
+				available.erase(best)
 
 # Opens an invitation. A resident already in a session (including a crossing invitation from
 # the other side) is never invited twice: the earlier, lower session id keeps both.
@@ -261,6 +315,9 @@ func _run(first: BaseNpc, second: BaseNpc, a: String, b: String, rev_a: int, rev
 			else "Discussed %s's account: %s" % [topic.originator_name, topic.text])
 		state.remember_exchange(speaker_id, listener_id, summary, session_id, speaker_id, listener_id)
 		state.remember_exchange(listener_id, speaker_id, summary, session_id, speaker_id, listener_id)
+		# Rumor trust is handled only by record_hearsay and its per-origin receipts.
+		if topic.is_empty():
+			state.bonds.meet(state, population, speaker_id, listener_id, economy)
 		# The exchange reached both residents, so each one's need for company eases once.
 		for id: String in [a, b]:
 			var task: NpcSocialTask = _sessions[token].tasks.get(id) as NpcSocialTask
@@ -344,6 +401,7 @@ func _speak(npc: BaseNpc, session_id: String, line: String) -> bool:
 	if not npc.begin_speech(session_id, true):
 		return false
 	if npc.show_spoken_reaction(line, session_id):
+		state.dialogue.delivered(String(npc.get_npc_profile().npc_id), line)
 		return true
 	npc.end_speech(session_id)
 	return false

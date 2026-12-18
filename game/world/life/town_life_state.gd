@@ -12,6 +12,9 @@ var minute: float = 480.0:
 		minute = value
 		time_changed.emit(minute)
 var rumors := TownRumors.new()
+var ambitions := ResidentAmbitions.new()
+var bonds := TownBonds.new()
+var dialogue := NpcLocalDialogue.new()
 var _people: Dictionary = {}
 var _next_event: int = 1
 var _personalities: Dictionary = {}
@@ -41,6 +44,8 @@ func issue_event_id() -> String:
 
 func ensure_person(id: String, seed_value: int, residents: Array[String], places: Array[String],
 		population: TownPopulation = null, dead: Array[String] = []) -> void:
+	if population != null:
+		ambitions.enroll(id, population.people[id])
 	var relationships: NpcRelationshipGraph = minds.get_mind(id).relationships
 	if not _people.has(id):
 		var random := NpcRoutinePlan.random_for(seed_value, id + ":social")
@@ -84,6 +89,10 @@ func ensure_person(id: String, seed_value: int, residents: Array[String], places
 func get_person(id: String) -> Dictionary:
 	return _people.get(id, {}).duplicate(true)
 
+## Capacity checks need only the destination, without copying a whole plan and social history.
+func planned_place(id: String) -> String:
+	return _people.get(id, {}).get("place", "")
+
 ## Saves the goal a resident just chose. Only what restoring a save needs is kept: `activity` and
 ## `place` rebuild the routine target, `until` when it is reconsidered, `since` how long the goal
 ## has run (goal frames), and `commitment_id` the commitment the goal serves (search resumption).
@@ -94,6 +103,9 @@ func select_activity(id: String, activity: Dictionary, duration: float) -> void:
 	var person: Dictionary = _people[id]
 	if person.activity != activity.kind or person.place != activity.place or not person.has("since"):
 		person.since = minute
+	person.erase("companion")
+	if activity.has("companion"):
+		person.companion = activity.companion
 	person.activity = activity.kind
 	person.place = activity.place
 	person.until = minute + clampf(duration, 5, 120)
@@ -170,10 +182,20 @@ func remember_exchange(id: String, other: String, text: String, session_id: Stri
 		relationships.apply_delta(other, {"familiarity": 0.02}, receipt)
 
 func to_data() -> Dictionary:
-	return {"version": VERSION, "minute": minute, "next_event": _next_event,
+	var data: Dictionary = {"version": VERSION, "minute": minute, "next_event": _next_event,
 		"next_social_receipt": _next_social_receipt,
 		"people": _people.duplicate(true), "rumors": rumors.to_data(),
 		"personalities": _personalities.duplicate(true)}
+	var projects: Dictionary = ambitions.to_data()
+	var encounters: Dictionary = bonds.to_data()
+	var lines: Dictionary = dialogue.to_data()
+	if not projects.is_empty():
+		data.ambitions = projects
+	if not encounters.pairs.is_empty() or not encounters.plans.is_empty():
+		data.bonds = encounters
+	if not lines.is_empty():
+		data.dialogue = lines
+	return data
 
 func from_data(data: Variant) -> bool:
 	if not data is Dictionary or not NpcMemory.is_integer(data.get("version")) \
@@ -197,6 +219,16 @@ func from_data(data: Variant) -> bool:
 	for id: Variant in personalities:
 		if not id is String or not NpcTemperament.is_valid(personalities[id]):
 			return false
+	var checked_dialogue := NpcLocalDialogue.new()
+	if not checked_dialogue.from_data(data.get("dialogue", {})):
+		return false
+	var checked_bonds := TownBonds.new()
+	if not checked_bonds.from_data(data.get("bonds", {})):
+		return false
+	if not ambitions.from_data(data.get("ambitions", {})):
+		return false
+	bonds = checked_bonds
+	dialogue = checked_dialogue
 	minute = float(data.minute)
 	_next_event = int(data.next_event)
 	_next_social_receipt = int(data.next_social_receipt)
@@ -242,6 +274,8 @@ static func _valid_person(person: Variant) -> bool:
 		if not _number(person.get(key)) or person[key] < 0:
 			return false
 	if person.has("since") and (not _number(person.since) or person.since < 0):
+		return false
+	if person.has("companion") and (not person.companion is String or person.companion.length() > 200):
 		return false
 	if not _valid_searches(person.get("searches", {})):
 		return false

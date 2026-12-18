@@ -14,6 +14,9 @@ const PRESENCE_RADIUS: float = 12.0
 ## An idle step is one navigation cell and may not take longer than this many game minutes.
 const FIDGET_STEP: float = 8.0
 const FIDGET_LIMIT_MINUTES: float = 3.0
+const OUTING_LIMIT_MINUTES: float = 9.0
+const PLAY_RADIUS: float = 32.0
+const WALK_RADIUS: float = 40.0
 
 # Runtime only: the activity the resident has confirmably begun at its place, else empty.
 var _engagement: StringName = &""
@@ -167,17 +170,44 @@ func _advance_travel(context: NpcTaskContext) -> NpcTaskResult:
 		return _issue_travel(context)
 	return NpcTaskResult.running()
 
-# While performing, a resident now and then takes a one-cell step near the scheduled spot
-# instead of standing frozen for hours. The step stays inside `fidget_radius` of the spot (within
-# the presence radius), so the activity stays confirmed; any interruption releases it like travel.
+## A single step of recognition or unease, never a pursuit. Keep the resident within
+## reach of the activity and leave conversation, work and reserved seats undisturbed.
+func respond_to_player(context: NpcTaskContext, toward: Vector2) -> void:
+	if confirmed_engagement() not in [&"visit", &"socialize", &"walk"] or _seated() \
+			or progress.get("fidgeting", false) or context.mind == null or not _at_place(context) \
+			or context.call_service(&"can_move") != true or not context.has_service(&"nudge"):
+		return
+	var tuning: NpcBehaviorTuning = context.call_service(&"tuning") as NpcBehaviorTuning
+	if tuning == null or tuning.fidget_max_minutes <= 0.0:
+		return
+	var tie: Dictionary = context.mind.relationships.get_relationship("player")
+	var wary: bool = NpcCompany.wary(tie)
+	if not wary and (maxf(tie.trust, tie.affection) < 0.3 or toward.length() < 24.0):
+		return
+	var here: Vector2 = context.actor.get(&"global_position")
+	var direction := toward.normalized().round()
+	var target := (here + direction * (-FIDGET_STEP if wary else FIDGET_STEP)).snapped(Vector2(8, 8))
+	var anchor := Vector2(params.point[0], params.point[1])
+	if target.distance_to(anchor) <= PRESENCE_RADIUS and not direction.is_zero_approx():
+		_step(context, target)
+
+# Independent of travel to the venue, all local movement belongs to this task. A meal,
+# a lesson or a stool in the common room is a reason to stay put.
+func _seated() -> bool:
+	return params.activity in ["meal", "school", "indoors"] or params.place == "tavern"
+
+func _outing() -> bool:
+	return params.space == "outdoors" and params.activity in ["walk", "play"]
+
 func _advance_perform(context: NpcTaskContext) -> NpcTaskResult:
 	var tuning: NpcBehaviorTuning = context.call_service(&"tuning") as NpcBehaviorTuning
-	if tuning == null or tuning.fidget_max_minutes <= 0.0 or _is_rest() \
+	if tuning == null or tuning.fidget_max_minutes <= 0.0 or _is_rest() or _seated() \
 			or not context.has_service(&"nudge"):
 		return NpcTaskResult.running()
 	if progress.get("fidgeting") == true:
+		var limit: float = OUTING_LIMIT_MINUTES if _outing() else FIDGET_LIMIT_MINUTES
 		if context.call_service(&"travel_state", [task_id]) != &"traveling" \
-				or context.minute - float(progress.get("fidget_began", context.minute)) > FIDGET_LIMIT_MINUTES:
+				or context.minute - float(progress.get("fidget_began", context.minute)) > limit:
 			progress.erase("fidgeting")
 			_release_travel(context)
 			_schedule_fidget(context, tuning)
@@ -191,7 +221,11 @@ func _advance_perform(context: NpcTaskContext) -> NpcTaskResult:
 
 func _schedule_fidget(context: NpcTaskContext, tuning: NpcBehaviorTuning) -> void:
 	var random := RandomNumberGenerator.new()
-	random.seed = hash("%s:fidget-gap:%d" % [task_id, int(progress.get("fidgets", 0))])
+	random.seed = hash("%s:%s:fidget-gap:%d" % [context.npc_id, task_id, int(progress.get("fidgets", 0))])
+	if _outing():
+		var pause: float = random.randf_range(1.5, 4.0) if params.activity == "play" else random.randf_range(4.0, 9.0)
+		progress["fidget_at"] = context.minute + pause
+		return
 	progress["fidget_at"] = context.minute + random.randf_range(tuning.fidget_min_minutes,
 		maxf(tuning.fidget_min_minutes, tuning.fidget_max_minutes))
 
@@ -200,7 +234,7 @@ func _start_fidget(context: NpcTaskContext, tuning: NpcBehaviorTuning) -> void:
 	var count: int = int(progress.get("fidgets", 0))
 	progress["fidgets"] = count + 1
 	var random := RandomNumberGenerator.new()
-	random.seed = hash("%s:fidget:%d" % [task_id, count])
+	random.seed = hash("%s:%s:fidget:%d" % [context.npc_id, task_id, count])
 	var point_data: Array = params["point"]
 	var spot := Vector2(float(point_data[0]), float(point_data[1]))
 	var here_value: Variant = context.actor.get(&"global_position") if context.actor != null else null
@@ -208,16 +242,48 @@ func _start_fidget(context: NpcTaskContext, tuning: NpcBehaviorTuning) -> void:
 		_schedule_fidget(context, tuning)
 		return
 	var here: Vector2 = here_value
+	if _outing():
+		if not _start_outing(context, spot, here, count, random):
+			_schedule_fidget(context, tuning)
+		return
 	var offset: int = random.randi_range(0, 7)
 	for attempt: int in range(8):
 		var direction: Vector2 = Vector2.RIGHT.rotated(TAU * float((offset + attempt) % 8) / 8.0).round()
 		var target: Vector2 = here + direction * FIDGET_STEP
-		if target.distance_to(spot) <= tuning.fidget_radius \
-				and context.call_service(&"nudge", [target, task_id]) == true:
-			progress["fidgeting"] = true
-			progress["fidget_began"] = context.minute
+		if target.distance_to(spot) <= tuning.fidget_radius and _step(context, target):
 			return
 	_schedule_fidget(context, tuning)
+
+# Walkers circle their destination with pauses. Children alternate running out and back towards
+# a playmate they can actually see. All points stay on the grid around a fixed anchor.
+func _start_outing(context: NpcTaskContext, spot: Vector2, here: Vector2, count: int,
+		random: RandomNumberGenerator) -> bool:
+	var play: bool = params.activity == "play"
+	var radius: float = PLAY_RADIUS if play else WALK_RADIUS
+	if play and count % 2 == 1 and context.has_service(&"playmate"):
+		var peer: Variant = context.call_service(&"playmate")
+		if peer is Vector2:
+			var toward: Vector2 = (peer as Vector2) - here
+			var target: Vector2 = ((peer as Vector2) - toward.normalized() * 12.0).snapped(Vector2(8, 8))
+			if toward.length() > 24.0 and target.distance_to(spot) <= radius and _step(context, target):
+				return true
+	var start: int = random.randi_range(0, 7) if play else hash(context.npc_id) % 8 + count
+	for attempt: int in 8:
+		var direction := Vector2.RIGHT.rotated(TAU * float((start + attempt) % 8) / 8.0)
+		var target := (spot + direction * radius).snapped(Vector2(8, 8))
+		# Rounding both axes outwards can overshoot the radius on a diagonal.
+		if target.distance_to(spot) > radius:
+			target.y = move_toward(target.y, spot.y, FIDGET_STEP)
+		if here.distance_to(target) >= 16.0 and _step(context, target):
+			return true
+	return false
+
+func _step(context: NpcTaskContext, target: Vector2) -> bool:
+	if context.call_service(&"nudge", [target, task_id]) != true:
+		return false
+	progress["fidgeting"] = true
+	progress["fidget_began"] = context.minute
+	return true
 
 func _arrive(context: NpcTaskContext) -> NpcTaskResult:
 	_release_travel(context)

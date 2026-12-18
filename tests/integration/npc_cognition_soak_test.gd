@@ -59,14 +59,14 @@ class SoakBackend extends FakeService:
 		var response: Dictionary = queue.pop_front() if not queue.is_empty() else _defaults[endpoint]
 		return response.duplicate(true)
 
-## Times every pair consideration TownLife makes on its one-second social tick.
+## Include neighbor selection and invitation costs on the one-second social tick.
 class TimedEncounters extends TownEncounters:
 	var usec: int = 0
 	var calls: int = 0
 
-	func consider(first: BaseNpc, second: BaseNpc) -> void:
+	func mingle(residents: Array[BaseNpc]) -> void:
 		var start: int = Time.get_ticks_usec()
-		super.consider(first, second)
+		super.mingle(residents)
 		usec += Time.get_ticks_usec() - start
 		calls += 1
 
@@ -552,7 +552,7 @@ func _print_metrics(cpu: Dictionary, start_bytes: int, start_memory: int, start_
 	print("  cognition CPU per frame (provider delivery + TownLife tick, %d real-speed frames): p50 %.3f ms, p95 %.3f ms, max %.3f ms; social-tick frames p50 %.3f ms, p95 %.3f ms; whole engine frame p50 %.3f ms, p95 %.3f ms" % [
 		cpu.frames, cpu.p50 / 1000.0, cpu.p95 / 1000.0, cpu.max / 1000.0, cpu.tick_frame_p50 / 1000.0,
 		cpu.tick_frame_p95 / 1000.0, cpu.wall_p50 / 1000.0, cpu.wall_p95 / 1000.0])
-	print("  TownEncounters.consider: %.3f ms/frame amortized (%d calls over %d social ticks); per tick p50 %.3f ms, p95 %.3f ms, max %.3f ms%s" % [
+	print("  TownEncounters.mingle: %.3f ms/frame amortized (%d calls over %d social ticks); per tick p50 %.3f ms, p95 %.3f ms, max %.3f ms%s" % [
 		cpu.consider_per_frame / 1000.0, cpu.consider_calls, cpu.consider_ticks, cpu.consider_tick_p50 / 1000.0,
 		cpu.consider_tick_p95 / 1000.0, cpu.consider_tick_max / 1000.0,
 		"  ABOVE 0.5 ms/frame" if cpu.consider_per_frame > CONSIDER_BUDGET_USEC else ""])

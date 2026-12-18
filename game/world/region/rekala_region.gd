@@ -12,6 +12,13 @@ const RUBBLE_SPOTS: Array[Vector2] = [Vector2(30, -48), Vector2(-30, -48), Vecto
 	Vector2(-30, 56), Vector2(56, 0), Vector2(-56, 0)]
 const PILLAR_SPOTS: Array[Vector2] = [Vector2(-40, -8), Vector2(40, -8), Vector2(-24, -40),
 	Vector2(24, -40), Vector2(-24, 44), Vector2(24, 44)]
+@export_range(0.0, 24.0, 0.25) var preview_hour: float = 12.0:
+	set(value):
+		preview_hour = value
+		if Engine.is_editor_hint() and is_instance_valid(generated):
+			var sky := generated.get_node_or_null("Atmosphere") as RegionAtmosphere
+			if sky != null:
+				sky.set_minute(value * 60.0)
 @export var preview_seed: int = 274415
 @export var preview_in_editor: bool = true
 @export var town_life_enabled: bool = true
@@ -51,10 +58,20 @@ func rebuild() -> void:
 		world_seed = cognition.save_game.region_seed
 	layout.generate(world_seed)
 	RegionTerrain.new().build(generated, layout)
-	RegionTown.new().build(generated, not Engine.is_editor_hint(), layout)
+	var atmosphere := RegionAtmosphere.new()
+	atmosphere.name = "Atmosphere"
+	generated.add_child(atmosphere)
+	art.atmosphere = atmosphere
+	var town := RegionTown.new()
+	town.art = art
+	town.build(generated, not Engine.is_editor_hint(), layout)
 	_build_forest(art)
 	_spawn_enemies()
+	atmosphere.set_minute(preview_hour * 60.0)
 	if not Engine.is_editor_hint():
+		for actor: Node2D in get_tree().get_nodes_in_group(&"actors"):
+			if is_ancestor_of(actor) and not actor.has_node("ContactShade"):
+				atmosphere.actor_contact(actor)
 		var navigation_world := WorldNavigation.new()
 		navigation_world.name = "WorldNavigation"
 		generated.add_child(navigation_world)
@@ -100,6 +117,8 @@ func _build_forest(art: RegionArt) -> void:
 		var region: Rect2i = WET_DETAILS[detail.kind] if detail.wet else DRY_DETAILS[detail.kind]
 		var decoration: Sprite2D = art.decoration(generated, sheet, region, Vector2(detail.cell * 8))
 		decoration.flip_h = absi(hash(detail.cell)) % 2 == 1
+		if not detail.wet:
+			decoration.material = art.atmosphere.grasses
 	for item: Dictionary in layout.props:
 		art.prop(generated, item.name, Vector2(item.cell * 8) + Vector2(4, 8), item.mirrored)
 	for item: Dictionary in layout.cover:

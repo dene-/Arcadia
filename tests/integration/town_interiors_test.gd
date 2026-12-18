@@ -151,10 +151,15 @@ func _run() -> void:
 	await process_frame
 	cognition.save_game.life.minute = 22 * 60
 	buildings.move_player(player, StringName("home:" + room.resident_id))
-	if life._light.color != Color(1, 0.96, 0.88):
+	if life._light.color != RegionAtmosphere.INTERIOR_NIGHT or not room.lighting.visible:
 		failures.append("Interior lighting was not applied during entry")
+	if DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+		var center: Vector2 = root.canvas_transform * room.global_position
+		if not center.is_equal_approx(Vector2(120, 80)):
+			failures.append("First lit frame interpolated between rooms")
 	buildings.move_player(player, &"outdoors")
-	if life._light.color != Color(0.48, 0.53, 0.7):
+	if life._light.color != RegionAtmosphere.NIGHT or room.lighting.visible:
 		failures.append("Night lighting was not restored during exit")
 	cognition.save_game.life.minute = 480
 	# Exercise the actual E input with movement and collision enabled at every house.

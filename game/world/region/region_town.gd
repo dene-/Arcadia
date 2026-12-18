@@ -3,9 +3,6 @@
 class_name RegionTown
 extends RefCounted
 
-const TILES: TileSet = preload("res://game/resources/world/town_tileset.tres")
-const COTTAGE_WALLS: TileMapPattern = preload("res://game/resources/world/cottage_walls_pattern.tres")
-const COTTAGE_ROOF: TileMapPattern = preload("res://game/resources/world/cottage_roof_pattern.tres")
 const NPC: PackedScene = preload("res://game/actors/npcs/base_npc.tscn")
 const PROCEDURAL_PROFILE: GDScript = preload("res://game/world/life/npc_procedural_profile.gd")
 ## Perimeter fence lines, in terrain cells.
@@ -13,14 +10,27 @@ const FENCE_TOP: int = -34
 const FENCE_BOTTOM: int = 50
 const FENCE_LEFT: int = -46
 const FENCE_RIGHT: int = 56
-## Cemetery enclosure (terrain cells); its south side is the town fence.
+const WELL := Vector2(40, 42)
+const STALL_OFFSETS: Array[Vector2] = [Vector2(-38, 18), Vector2(-4, 18), Vector2(52, 8)]
+## Cemetery enclosure and the opening onto the burial lane.
 const CEMETERY := Rect2i(-38, 28, 24, 22)
 const CEMETERY_GATE: Array[int] = [44, 45, 46]
 ## Farm field (terrain cells), shared with the terrain's tilled ground.
 const FIELD := Rect2i(36, 8, 20, 13)
-## Fenced kitchen gardens behind the houses (terrain cells), tilled like the field.
-const GARDENS: Array[Rect2i] = [Rect2i(-40, -31, 8, 5), Rect2i(-22, -31, 9, 5),
-	Rect2i(-38, 8, 8, 6), Rect2i(17, 7, 10, 5)]
+## Narrow open strips step down the slope. Only the kitchen plots have full enclosures.
+const GRAIN_BEDS: Array[Rect2i] = [
+	Rect2i(34, -30, 4, 6), Rect2i(38, -32, 5, 6), Rect2i(43, -31, 4, 6),
+	Rect2i(10, 37, 4, 6), Rect2i(14, 38, 5, 8), Rect2i(19, 40, 4, 8),
+	Rect2i(26, 38, 4, 8), Rect2i(30, 36, 5, 8), Rect2i(35, 33, 5, 9),
+	Rect2i(40, 32, 4, 8), Rect2i(44, 34, 5, 4),
+]
+const KITCHEN_BEDS: Array[Rect2i] = [
+	Rect2i(-39, -29, 8, 5), Rect2i(-22, -32, 9, 6),
+	Rect2i(-38, 9, 8, 7), Rect2i(18, 8, 8, 5),
+	Rect2i(-28, -12, 7, 4), Rect2i(-18, -12, 5, 4),
+	Rect2i(-37, 21, 8, 4),
+]
+const GARDENS: Array[Rect2i] = KITCHEN_BEDS + GRAIN_BEDS
 ## Each trade's shop sign, standing in its dooryard beside the door (side -1 left, 1 right),
 ## and its yard props. Yard offsets are pixels from the door, placed by hand into the gaps
 ## beside each house so no prop stands on a street or a wall.
@@ -46,19 +56,38 @@ const YARDS: Dictionary[String, Array] = {
 	"rowan_farm": [["haystack", Vector2(56, 0)], ["trough", Vector2(52, 16)],
 		["bales", Vector2(-64, -24)]],
 }
-## Shade and fruit trees in yards and on the town's edges, in pixels.
-const TREES: Array[Vector2] = [Vector2(-336, -192), Vector2(-48, -192), Vector2(288, -160),
-	Vector2(352, -128), Vector2(288, 280), Vector2(384, 304), Vector2(160, 320),
-	Vector2(240, 368), Vector2(96, 272), Vector2(-64, 256), Vector2(-352, 112)]
-const NO_TILE := Vector2i(-1, -1)
-## Two-tile door and window choices from the town tileset (top tile of each pair).
-const DOORS: Array[Vector2i] = [Vector2i(31, 5), Vector2i(31, 8)]
-const WINDOWS: Array[Vector2i] = [Vector2i(31, 11), Vector2i(33, 11), Vector2i(32, 14)]
-const WALL_TINTS: Array[Color] = [Color.WHITE, Color(0.86, 0.9, 1), Color(1, 0.92, 0.8),
-	Color(0.92, 0.88, 0.84)]
-const ROOF_TINTS: Array[Color] = [Color.WHITE, Color(0.8, 0.62, 0.55), Color(0.7, 0.66, 0.72),
-	Color(1, 0.8, 0.72), Color(0.62, 0.5, 0.45)]
-
+## Vegetation follows the croft boundaries, leaving the fields and gate approaches open.
+const COPSES: Array[Vector2i] = [
+	Vector2i(-42, -24), Vector2i(-6, -24), Vector2i(31, -19), Vector2i(40, -22),
+	Vector2i(59, 35), Vector2i(54, 39), Vector2i(7, 44), Vector2i(30, 47),
+	Vector2i(18, 31), Vector2i(-4, 32), Vector2i(-44, 14), Vector2i(-42, 16),
+	Vector2i(-43, -27), Vector2i(-41, -21), Vector2i(-43, -15), Vector2i(-41, -12),
+	Vector2i(-30, -7), Vector2i(-28, -25), Vector2i(-9, -11), Vector2i(-6, -13),
+	Vector2i(-27, -27), Vector2i(-10, -27), Vector2i(-10, -31),
+	Vector2i(4, -15), Vector2i(20, -19), Vector2i(31, -17), Vector2i(34, -15),
+	Vector2i(49, -27), Vector2i(50, -23), Vector2i(47, -10), Vector2i(44, -10),
+	Vector2i(38, 0), Vector2i(41, 1), Vector2i(17, -8),
+	Vector2i(-42, 12), Vector2i(-44, 19), Vector2i(-27, 21), Vector2i(-25, 23),
+	Vector2i(-21, 26), Vector2i(-16, 26), Vector2i(-41, 32), Vector2i(-43, 37),
+	Vector2i(-40, 45), Vector2i(-12, 49), Vector2i(-6, 49), Vector2i(-6, 33),
+	Vector2i(6, 14), Vector2i(11, 11), Vector2i(16, 19), Vector2i(19, 17),
+	Vector2i(6, 23), Vector2i(10, 23), Vector2i(8, 47), Vector2i(33, 48),
+	Vector2i(54, 35), Vector2i(52, 33), Vector2i(54, 30), Vector2i(55, 47),
+	Vector2i(-43, -9), Vector2i(-39, -10), Vector2i(-12, -28), Vector2i(-8, -28),
+	Vector2i(-44, 30), Vector2i(-42, 42), Vector2i(-41, 47), Vector2i(-26, 21),
+	Vector2i(8, 22), Vector2i(17, 16), Vector2i(13, 9), Vector2i(53, 42),
+	Vector2i(40, -2), Vector2i(4, -18), Vector2i(51, -21), Vector2i(52, -19),
+	Vector2i(-44, -30), Vector2i(-38, -33), Vector2i(-34, -32), Vector2i(-30, -32),
+	Vector2i(-29, -29), Vector2i(-45, -21), Vector2i(-47, -17), Vector2i(-45, -12),
+	Vector2i(-47, 13), Vector2i(-42, 23), Vector2i(-45, 25), Vector2i(-39, 26),
+	Vector2i(-36, 27), Vector2i(-47, 34), Vector2i(-40, 36), Vector2i(-44, 45),
+	Vector2i(-39, 49), Vector2i(-36, 51), Vector2i(-31, 51), Vector2i(-27, 51),
+	Vector2i(-20, 51), Vector2i(-10, 47), Vector2i(11, 48), Vector2i(15, 50),
+	Vector2i(29, 50), Vector2i(37, 45), Vector2i(42, 43), Vector2i(45, 41),
+	Vector2i(47, 44), Vector2i(45, 48), Vector2i(50, 40), Vector2i(52, 45),
+	Vector2i(51, 49), Vector2i(57, 44), Vector2i(58, 38), Vector2i(60, 33),
+	Vector2i(54, 27), Vector2i(57, 25), Vector2i(32, -30), Vector2i(30, -30),
+]
 var art := RegionArt.new()
 
 func build(parent: Node2D, spawn_actors: bool, layout: RegionLayout) -> void:
@@ -85,6 +114,7 @@ func build(parent: Node2D, spawn_actors: bool, layout: RegionLayout) -> void:
 			var data: NpcData
 			if TownPopulation.FOUNDERS.values().has(id):
 				data = load("res://game/resources/actors/humans/%s_npc_data.tres" % person.job).duplicate()
+				data.sprite_frames = TownResidentArt.with_work(data.sprite_frames, person.job)
 			else:
 				data = NpcData.new()
 				data.able_to_chat = true
@@ -96,7 +126,7 @@ func build(parent: Node2D, spawn_actors: bool, layout: RegionLayout) -> void:
 					data.attack_damage = 2
 			data.profile = population.profile_for(id)
 			data.roam_radius = 12.0
-			var spawn := foot + Vector2((member_index % 3 - 1) * 12, 24 + (member_index / 3) * 12)
+			var spawn := foot + Vector2((member_index % 3 - 1) * 12, 24 + (floori(member_index / 3.0)) * 12)
 			if spawn_actors:
 				if save.is_dead(StringName(id)):
 					continue
@@ -120,52 +150,33 @@ func build(parent: Node2D, spawn_actors: bool, layout: RegionLayout) -> void:
 	_public_buildings(parent)
 	_outbuildings(parent)
 	_tavern(parent)
-	for index: int in range(TREES.size()):
-		art.prop(parent, "tree_fruit" if index % 3 == 0 else "tree", TREES[index], index % 2 == 1)
-	# An orchard climbs the slope north of the eastern lanes.
-	for row: int in range(2):
-		for column: int in range(5):
-			var cell := Vector2i(8 + column * 5 + row * 2, -31 + row * 4)
-			art.prop(parent, "tree_fruit" if (row + column) % 2 == 0 else "tree",
-				Vector2(cell * 8), column % 2 == 1)
+	_yards(parent)
+	_churchyard(parent)
+	_trees(parent)
 	_fences(parent, layout)
 	_greenery(parent, layout)
 
-func _half_width(index: int) -> int:
-	return 20 + _extra(index) * 4
-
-func _extra(index: int) -> int:
-	return RegionLayout.HOMES[index].extra
-
 func _house(parent: Node2D, foot: Vector2, index: int, layout: RegionLayout) -> void:
-	var front: Dictionary = {"door": DOORS[index % DOORS.size()],
-		"window": WINDOWS[(index * 2 + 1) % WINDOWS.size()]}
-	_building(parent, foot, _extra(index), "House%s" % index, index, front)
+	var home: Dictionary = RegionLayout.HOMES[index]
+	_building(parent, home, "House%s" % index)
 	# A potted plant by the door, on the side the shop sign leaves free.
-	var job: String = RegionLayout.HOMES[index].job
+	var job: String = home.job
 	var side: int = -SIGNS[job][1] if SIGNS.has(job) else 1
 	art.prop(parent, ["pot_red", "pot_green", "pot_white"][index % 3], foot + Vector2(side * 12, 6))
 	# A flower bed at the wall corner, unless a street runs past it.
-	var corner: Vector2 = foot + Vector2(-_half_width(index) - 6.0, -2.0)
+	var corner: Vector2 = foot + Vector2(-26.0 - home.extra * 4, -2.0)
 	if not _on_road(layout, Vector2i((corner / 8.0).floor())):
 		art.cover(parent, "flowers", corner)
 
-## `front` picks the door and window tiles; a building without a door shows its back.
-func _building(parent: Node2D, foot: Vector2, extra: int, building_name: String, tint: int,
-		front: Dictionary) -> void:
-	var house := Node2D.new()
-	house.name = building_name
-	house.position = foot
-	parent.add_child(house)
-	# Keep walls underneath transparent roof pixels, including the triangular gable.
-	# Child order draws the roof over the walls; the whole house still sorts at its feet.
-	_house_layer(house, "Walls", COTTAGE_WALLS, extra, front.get("door", NO_TILE),
-		front.get("window", NO_TILE))
-	_house_layer(house, "Roof", COTTAGE_ROOF, extra)
-	# Lime washes and weathered tiles differ from house to house.
-	house.get_node("Walls").modulate = WALL_TINTS[tint % WALL_TINTS.size()]
-	house.get_node("Roof").modulate = ROOF_TINTS[(tint * 3 + 1) % ROOF_TINTS.size()]
-	RegionArt.barrier(house, Vector2(0, -9), Vector2(40 + extra * 8, 18))
+func _building(parent: Node2D, building: Dictionary, label: String) -> void:
+	var foot := Vector2(building.cell * 8)
+	var slot: int = building.art
+	var frame := Rect2i(slot % 6 * 96, floori(slot / 6.0) * 72, 96, 72)
+	var base := Vector2(40 + building.extra * 8, 18)
+	var house := art.village(parent, frame, foot, base)
+	house.name = label
+	if art.atmosphere != null and not RegionLayout.OUTBUILDINGS.has(building):
+		art.atmosphere.windows(house)
 
 # The schoolhouse: a long pale building with a notice board, and the children's play
 # green across its lane.
@@ -173,8 +184,7 @@ func _public_buildings(parent: Node2D) -> void:
 	for building: Dictionary in RegionLayout.PUBLIC_BUILDINGS:
 		var foot := Vector2(building.cell * 8)
 		var half_width: int = 20 + int(building.extra) * 4
-		_building(parent, foot, building.extra, String(building.id).to_pascal_case(), 0,
-			{"door": DOORS[1], "window": WINDOWS[2]})
+		_building(parent, building, String(building.id).to_pascal_case())
 		art.prop(parent, "sign_board", foot + Vector2(-half_width + 6, 3))
 		art.prop(parent, "pot_white", foot + Vector2(half_width - 4, 6))
 	var green: Vector2 = RegionLayout.TOWN_PLACES.playground
@@ -187,8 +197,7 @@ func _public_buildings(parent: Node2D) -> void:
 func _outbuildings(parent: Node2D) -> void:
 	for index: int in range(RegionLayout.OUTBUILDINGS.size()):
 		var building: Dictionary = RegionLayout.OUTBUILDINGS[index]
-		_building(parent, Vector2(building.cell * 8), building.extra, "Outbuilding%s" % index,
-			index + 5, {"window": WINDOWS[index % WINDOWS.size()]})
+		_building(parent, building, "Outbuilding%s" % index)
 
 # The cook's house is Rekala's inn; its drinkers spill out onto the market place.
 func _tavern(parent: Node2D) -> void:
@@ -200,63 +209,58 @@ func _tavern(parent: Node2D) -> void:
 		art.prop(parent, "chair", table + Vector2(-12, 0))
 		art.prop(parent, "chair", table + Vector2(12, 0), true)
 
-## Builds the cottage walls or roof `extra` columns wider. Walls take a `door` (the top of
-## a two-tile door, centred) and alternate `window`s along the ground floor; without a
-## door the centre takes a window too, so the wall reads as the back of a house.
-func _house_layer(house: Node2D, layer_name: String, source: TileMapPattern, extra: int,
-		door: Vector2i = DOORS[0], window: Vector2i = NO_TILE) -> void:
-	var layer := TileMapLayer.new()
-	layer.name = layer_name
-	layer.tile_set = TILES
-	var pattern := TileMapPattern.new()
-	var middle: int = 3 + extra / 2
-	for cell: Vector2i in source.get_used_cells():
-		var target: Vector2i = cell + Vector2i(extra if cell.x > 3 else 0, 0)
-		var repetitions: int = extra + 1 if cell.x == 3 else 1
-		for offset: int in range(repetitions):
-			var atlas_cell: Vector2i = source.get_cell_atlas_coords(cell)
-			var column: int = target.x + offset
-			if layer_name == "Walls" and cell.y >= 4 and column > 1 and column < 5 + extra:
-				# The ground floor: plain stone unless a door or window is chosen here.
-				atlas_cell = source.get_cell_atlas_coords(Vector2i(2, cell.y))
-				var row := Vector2i(0, cell.y - 4)
-				var odd: bool = absi(column - middle) % 2 == 1
-				if column == middle and door != NO_TILE:
-					atlas_cell = door + row
-				elif window != NO_TILE and odd == (door != NO_TILE):
-					atlas_cell = window + row
-			pattern.set_cell(target + Vector2i(offset, 0), 0, atlas_cell, 0)
-	layer.position = Vector2(-(COTTAGE_ROOF.get_size().x + extra) * 4, -48)
-	layer.set_pattern(Vector2i.ZERO, pattern)
-	house.add_child(layer)
-
 func _workplace(parent: Node2D, job: String, foot: Vector2) -> void:
 	if SIGNS.has(job):
-		art.prop(parent, SIGNS[job][0], foot + Vector2(SIGNS[job][1] * 14, 10))
+		art.prop(parent, SIGNS[job][0], foot + Vector2(SIGNS[job][1] * 18, 13))
 	for item: Array in YARDS.get(job, []):
 		art.prop(parent, item[0], foot + item[1])
 
-# A well on the cobbles, and trestle stalls around the market corner of the place.
+# Leave the high street open between the market stalls and the inn.
 func _square(parent: Node2D) -> void:
-	art.prop(parent, "well", Vector2(32, 44))
-	art.cover(parent, "flower_purple", Vector2(46, 46))
+	art.prop(parent, "well", WELL)
+	art.cover(parent, "flower_purple", Vector2(54, 46))
 	art.cover(parent, "flowers", Vector2(16, 50))
 	var market: Vector2 = RegionLayout.TOWN_PLACES.market
-	for stall: Vector2 in [Vector2(-22, -2), Vector2(24, -12), Vector2(-28, 20)]:
-		art.prop(parent, "desk", market + stall)
-	art.prop(parent, "crate", market + Vector2(-30, 14))
-	art.prop(parent, "chest", market + Vector2(30, -2))
-	art.prop(parent, "bale", market + Vector2(-40, 20))
-	art.prop(parent, "bucket", market + Vector2(-14, 22))
-	art.prop(parent, "milk_can", market + Vector2(12, 22))
+	for index: int in STALL_OFFSETS.size():
+		var foot := market + STALL_OFFSETS[index]
+		var stall := art.village(parent, Rect2i(index * 32, 216, 32, 32), foot, Vector2(26, 9))
+		if index != 1 and art.atmosphere != null:
+			# A hanging oil lamp just below the awning.
+			art.village(stall, Rect2i(132, 220, 8, 8), Vector2(-12, -12))
+			art.atmosphere.lamp(foot + Vector2(-12, -16), 35.0)
+	art.prop(parent, "crate", market + Vector2(-55, 29))
+	art.prop(parent, "bucket", market + Vector2(-20, 23))
+	art.prop(parent, "milk_can", market + Vector2(30, 20))
 
-# Kitchen gardens: tilled beds of crops inside a rail fence (fenced in `_fences`).
 func _gardens(parent: Node2D) -> void:
-	for garden: Rect2i in GARDENS:
-		for y: int in range(garden.position.y + 1, garden.end.y, 2):
-			for x: int in range(garden.position.x + 1, garden.end.x - 1, 2):
-				art.sprite(parent, RegionArt.FARM_TILES, Rect2i(8, 8, 8, 24),
-					Vector2(x * 8, y * 8 + 8))
+	var crops := TileMapLayer.new()
+	crops.name = "Crops"
+	crops.z_index = -3
+	crops.tile_set = TileSet.new()
+	crops.tile_set.tile_size = Vector2i(8, 8)
+	var atlas := TileSetAtlasSource.new()
+	atlas.texture = RegionArt.REKALA
+	atlas.texture_region_size = crops.tile_set.tile_size
+	for x: int in range(56, 64):
+		atlas.create_tile(Vector2i(x, 29))
+	crops.tile_set.add_source(atlas, 0)
+	if art.atmosphere != null:
+		crops.material = art.atmosphere.crops
+	parent.add_child(crops)
+	var beds: Array[Rect2i] = [FIELD]
+	beds.append_array(GARDENS)
+	for index: int in range(beds.size()):
+		var bed := beds[index]
+		var grain: bool = bed == FIELD or GRAIN_BEDS.has(bed)
+		for y: int in range(bed.position.y, bed.end.y):
+			for x: int in range(bed.position.x, bed.end.x):
+				var column: int = x - bed.position.x
+				if column % 5 == 4 or (bed == FIELD and column in [9, 10, 11]):
+					continue
+				var crop: int = (index + floori(column / 5.0)) % 4
+				if grain:
+					crop = 4 + absi(hash(Vector2i(x, y))) % 4
+				crops.set_cell(Vector2i(x, y), 0, Vector2i(56 + crop, 29))
 
 func _farm(parent: Node2D) -> void:
 	var mill := AnimatedSprite2D.new()
@@ -275,6 +279,8 @@ func _farm(parent: Node2D) -> void:
 	mill.sprite_frames.set_animation_speed(&"default", 2.0)
 	parent.add_child(mill)
 	mill.play()
+	if art.atmosphere != null:
+		art.atmosphere.windmill(mill)
 	var body := StaticBody2D.new()
 	body.collision_layer = 1
 	body.collision_mask = 0
@@ -283,28 +289,93 @@ func _farm(parent: Node2D) -> void:
 		Vector2(18, -7), Vector2(12, 0), Vector2(-12, 0), Vector2(-18, -7)])
 	body.add_child(base)
 	mill.add_child(body)
-	art.prop(parent, "bales", Vector2(392, -24))
-	art.prop(parent, "hay_bale", Vector2(452, -20))
-	for y: int in range(FIELD.position.y + 2, FIELD.end.y - 1, 3):
-		for x: int in range(FIELD.position.x + 2, FIELD.end.x - 1, 2):
-			art.sprite(parent, RegionArt.FARM_TILES, Rect2i(8, 8, 8, 24),
-				Vector2(x * 8, y * 8))
+	art.prop(parent, "bales", Vector2(384, -48))
+	art.prop(parent, "hay_bale", Vector2(465, -29))
 	art.prop(parent, "scarecrow", Vector2(372, 118))
 	art.prop(parent, "hay_bale", Vector2(364, 140))
 	art.prop(parent, "hay_fork", Vector2(272, 152))
-	art.prop(parent, "bale", Vector2(288, 186))
-	art.prop(parent, "milk_can", Vector2(300, 188))
+	art.prop(parent, "bale", Vector2(277, 183))
+	art.prop(parent, "milk_can", Vector2(298, 187))
+	# Reed beds follow the bend downstream, clear of the bridge and its approaches.
+	for y: int in range(13, 46):
+		if y % 9 in [0, 1, 5]:
+			continue
+		var bank: int = RegionLayout.river_left_at(y)
+		var foot := Vector2((bank - 1) * 8 - y % 5, y * 8)
+		art.cover(parent, "reeds" if y % 3 else "cattail", foot, y % 2 == 0)
 
-# Farm fencing rings the town, the cemetery and the field. Gaps open wherever a road
-# crosses, and the river bank replaces the fence where the water swings close.
+func _trees(parent: Node2D) -> void:
+	for cell: Vector2i in COPSES:
+		var variant: int = absi(hash(cell))
+		var foot := Vector2(cell * 8)
+		art.prop(parent, "tree_fruit" if variant % 4 == 0 else "tree", foot, variant % 2 == 1)
+		if variant % 3 != 0:
+			_hedge(parent, foot + Vector2(-9, 3), variant)
+	# Staggered fruit trees with a cart track along the downhill edge.
+	for row: int in range(3):
+		for column: int in range(7 - row):
+			var x: int = 5 + column * 4 + row
+			var y: int = -31 + row * 3 - mini(column, 3)
+			var foot := Vector2(x, y) * 8 + Vector2(row, (x * 7) % 5)
+			art.prop(parent, "tree_fruit", foot, column % 2 == 1)
+
+func _hedge(parent: Node2D, foot: Vector2, variant: int) -> void:
+	var frame := Rect2i(320 + (variant % 6) * 24, 216, 24, 16)
+	var hedge := art.village(parent, frame, foot)
+	hedge.z_index = -3
+	if art.atmosphere != null:
+		hedge.material = art.atmosphere.grasses
+
+# Keep the six columns of reserved burial plots free. A flagstone walk follows the
+# southern edge to the old markers, with a candle niche at the head of the plots.
+func _churchyard(parent: Node2D) -> void:
+	art.village(parent, Rect2i(144, 216, 32, 40), Vector2(-252, 237), Vector2(22, 7))
+	for i: int in range(20):
+		var foot := Vector2(-124 - i * 8, 378 - maxi(0, 3 - i) * 4 + i % 2)
+		art.village(parent, Rect2i(176 + i % 4 * 8, 216, 8, 8), foot).z_index = -3
+	# Trampled paths between rows stay visible as the graveyard fills over time.
+	for row: int in range(5):
+		for step: int in range(15):
+			var foot := Vector2(-285 + step * 9, 260 + row * 24)
+			if absi(hash(foot)) % 3 == 0:
+				art.cover(parent, "pebble", foot)
+			elif step % 3 != 1:
+				art.cover(parent, "sprouts", foot)
+	for x: int in range(-282, -180, 17):
+		_hedge(parent, Vector2(x, 236), absi(x))
+	for y: int in range(250, 374, 18):
+		_hedge(parent, Vector2(-291, y), y)
+
+func _yards(parent: Node2D) -> void:
+	for foot: Vector2 in [Vector2(-77, -69), Vector2(208, -58), Vector2(-151, 119)]:
+		art.village(parent, Rect2i(320, 232, 48, 24), foot)
+	for foot: Vector2 in [Vector2(275, -103), Vector2(338, 206), Vector2(-326, 152)]:
+		art.village(parent, Rect2i(368, 232, 40, 24), foot, Vector2(26, 7))
+	for foot: Vector2 in [Vector2(26, -38), Vector2(27, -52), Vector2(-166, -154),
+			Vector2(224, -132), Vector2(246, 112), Vector2(-180, 95)]:
+		art.village(parent, Rect2i(408, 232, 16, 16), foot, Vector2(11, 6))
+	for foot: Vector2 in [Vector2(-264, -193), Vector2(138, -161), Vector2(-65, 330),
+			Vector2(-103, 70), Vector2(286, 204)]:
+		art.village(parent, Rect2i(424, 232, 24, 16), foot, Vector2(22, 6))
+
+# Rails mark individual holdings. Short runs at the approaches give way to hedges
+# and woodland instead of enclosing the whole village in a single regular boundary.
 func _fences(parent: Node2D, layout: RegionLayout) -> void:
 	var cells: Dictionary[Vector2i, bool] = {}
-	RegionArt.fence_line(cells, Vector2i(FENCE_LEFT, FENCE_TOP), Vector2i(FENCE_RIGHT, FENCE_TOP))
-	RegionArt.fence_line(cells, Vector2i(FENCE_LEFT, FENCE_BOTTOM),
-		Vector2i(FENCE_RIGHT, FENCE_BOTTOM))
-	RegionArt.fence_line(cells, Vector2i(FENCE_LEFT, FENCE_TOP), Vector2i(FENCE_LEFT, FENCE_BOTTOM))
-	RegionArt.fence_line(cells, Vector2i(FENCE_RIGHT, FENCE_TOP),
-		Vector2i(FENCE_RIGHT, FENCE_BOTTOM))
+	RegionArt.fence_line(cells, Vector2i(-13, FENCE_TOP), Vector2i(-5, FENCE_TOP))
+	RegionArt.fence_line(cells, Vector2i(3, FENCE_TOP), Vector2i(9, FENCE_TOP))
+	RegionArt.fence_line(cells, Vector2i(-10, FENCE_BOTTOM), Vector2i(-3, FENCE_BOTTOM))
+	RegionArt.fence_line(cells, Vector2i(4, 48), Vector2i(9, 48))
+	RegionArt.fence_line(cells, Vector2i(FENCE_LEFT, -6), Vector2i(FENCE_LEFT, 10))
+	RegionArt.fence_line(cells, Vector2i(FENCE_LEFT, -6), Vector2i(-45, -6))
+	RegionArt.fence_line(cells, Vector2i(FENCE_LEFT, 10), Vector2i(-41, 10))
+	RegionArt.fence_line(cells, Vector2i(FENCE_RIGHT, 7), Vector2i(FENCE_RIGHT, 22))
+	# Keep the approach from the bridge open for the watch patrol and farm traffic.
+	RegionArt.fence_line(cells, Vector2i(36, 7), Vector2i(41, 7))
+	RegionArt.fence_line(cells, Vector2i(47, 7), Vector2i(FENCE_RIGHT, 7))
+	RegionArt.fence_line(cells, Vector2i(18, 49), Vector2i(24, 49))
+	RegionArt.fence_line(cells, Vector2i(34, 44), Vector2i(39, 44))
+	RegionArt.fence_line(cells, Vector2i(44, 39), Vector2i(50, 39))
 	var top_left := CEMETERY.position
 	var bottom_right := CEMETERY.end - Vector2i.ONE
 	RegionArt.fence_line(cells, top_left, Vector2i(bottom_right.x, top_left.y))
@@ -312,21 +383,51 @@ func _fences(parent: Node2D, layout: RegionLayout) -> void:
 	RegionArt.fence_line(cells, Vector2i(bottom_right.x, top_left.y), bottom_right)
 	RegionArt.fence_line(cells, Vector2i(FIELD.position.x - 1, FIELD.end.y + 1),
 		Vector2i(FENCE_RIGHT, FIELD.end.y + 1))
+	RegionArt.fence_line(cells, Vector2i(top_left.x, bottom_right.y), bottom_right)
 	for row: int in CEMETERY_GATE:
 		cells.erase(Vector2i(bottom_right.x, row))
-	# Each kitchen garden has a one-rail gate in the middle of its southern side.
-	for garden: Rect2i in GARDENS:
+	# Each kitchen garden has a two-rail gate in the middle of its southern side.
+	for garden: Rect2i in KITCHEN_BEDS:
 		var ring: Rect2i = garden.grow(1)
 		var last: Vector2i = ring.end - Vector2i.ONE
 		RegionArt.fence_line(cells, ring.position, Vector2i(last.x, ring.position.y))
 		RegionArt.fence_line(cells, ring.position, Vector2i(ring.position.x, last.y))
 		RegionArt.fence_line(cells, Vector2i(last.x, ring.position.y), last)
 		RegionArt.fence_line(cells, Vector2i(ring.position.x, last.y), last)
-		cells.erase(Vector2i(ring.get_center().x, last.y))
+		for x: int in range(ring.get_center().x - 1, ring.get_center().x + 1):
+			cells.erase(Vector2i(x, last.y))
 	for cell: Vector2i in cells.keys():
-		if cell.x >= RegionLayout.river_left_at(cell.y) - 2 or _on_road(layout, cell):
+		if cell.x >= RegionLayout.river_left_at(cell.y) - 2 or layout.roads.has(cell):
 			cells.erase(cell)
 	art.fence(parent, cells)
+	# Broken hedgerows along plot lines, with gaps at rails that form gates.
+	for cell: Vector2i in cells:
+		var variant: int = absi(hash(cell))
+		if variant % 5 > 1 or _on_road(layout, cell):
+			continue
+		var along := Vector2i.RIGHT if cells.has(cell + Vector2i.RIGHT) else Vector2i.DOWN
+		if not cells.has(cell - along) or not cells.has(cell + along):
+			continue
+		_hedge(parent, Vector2(cell * 8) + Vector2(4, 6), floori(variant / 5.0))
+	_gate_markers(parent, cells)
+
+func _gate_markers(parent: Node2D, cells: Dictionary[Vector2i, bool]) -> void:
+	# Lamps sit directly on fence terminals without narrowing the opening.
+	for cell: Vector2i in cells:
+		var gate: bool = (cell.x == FENCE_LEFT and absi(cell.y - 4) <= 5) \
+			or (cell.y == FENCE_TOP and absi(cell.x) <= 6) \
+			or (cell.y in [48, FENCE_BOTTOM] and absi(cell.x) <= 5) \
+			or (cell.x == CEMETERY.end.x - 1 and absi(cell.y - 45) <= 2)
+		if not gate:
+			continue
+		var neighbours: int = 0
+		for delta: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			neighbours += int(cells.has(cell + delta))
+		if neighbours == 1:
+			var foot := Vector2(cell * 8) + Vector2(4, 8)
+			art.village(parent, Rect2i(128, 216, 16, 24), foot)
+			if art.atmosphere != null:
+				art.atmosphere.lamp(foot - Vector2(0, 15), 48.0)
 
 func _on_road(layout: RegionLayout, cell: Vector2i) -> bool:
 	for y: int in range(-1, 2):
@@ -348,7 +449,7 @@ func _greenery(parent: Node2D, layout: RegionLayout) -> void:
 	var town := RegionLayout.TOWN
 	for y: int in range(town.position.y + 2, town.end.y - 1):
 		for x: int in range(town.position.x + 2, town.end.x - 1):
-			if rng.randf() > 0.016:
+			if rng.randf() > 0.041:
 				continue
 			var first: String = names[rng.randi() % names.size()]
 			for index: int in range(rng.randi_range(2, 5)):
@@ -364,7 +465,7 @@ func _greenery(parent: Node2D, layout: RegionLayout) -> void:
 func _near_home(cell: Vector2i) -> bool:
 	for home: Dictionary in RegionLayout.HOMES:
 		var offset: Vector2i = cell - home.cell
-		if absi(offset.x) <= 10 and offset.y >= -7 and offset.y <= 5:
+		if absi(offset.x) <= 4 and offset.y >= -5 and offset.y <= 1:
 			return true
 	return false
 

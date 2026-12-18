@@ -504,3 +504,72 @@ func test_a_guard_is_shown_the_activity_its_watch_reports() -> void:
 	town._show_activity(guard, routine)
 	assert_eq([routine.activity, routine.place], ["patrol", "the bridge"])
 	town.free()
+
+func test_visits_use_recent_personal_sightings_and_persist_the_intended_companion() -> void:
+	var town: TownLife = _town(1030.0)
+	var life: TownLifeState = town.save_game.life
+	town._places.market.position = Vector2(120, 0)
+	town._places.garden.position = Vector2(240, 0)
+	var mind: NpcMindState = town.save_game.minds.get_mind(SEEKER)
+	mind.relationships.seed_relationship(RELATIVE, {"affection": 0.9, "trust": 0.8}, true)
+	var plan: Dictionary = {"kind": "visit", "place": "garden"}
+	var work: Dictionary = {"kind": "work", "place": "work:" + SEEKER}
+	assert_false("VISIT" in _ids(town._options(SEEKER, work)), "no guessing a neighbor's workplace")
+	mind.knowledge.record_report(RELATIVE, "location", {"space": "outdoors", "x": 4, "y": 2},
+		"other", "rumor", "report", 1020.0, 0.8)
+	assert_false("VISIT" in _ids(town._options(SEEKER, work)), "hearsay")
+	mind.knowledge.record_sighting(RELATIVE, "home:other", Vector2(4, 2), 1021.0, "private")
+	assert_false("VISIT" in _ids(town._options(SEEKER, work)), "private room")
+	mind.knowledge.record_sighting(RELATIVE, "outdoors", Vector2(8, 8), 1022.0, "seen")
+	var options: Array[Dictionary] = town._options(SEEKER, plan)
+	assert_eq(options[0].id, "PLAN")
+	assert_eq(options[0].place, "square")
+	assert_eq(options[0].companion, RELATIVE)
+	life.select_activity(SEEKER, options[0], 20.0)
+	var restored := TownLifeState.new()
+	assert_true(restored.from_data(JSON.parse_string(JSON.stringify(life.to_data()))))
+	assert_eq(restored.get_person(SEEKER).companion, RELATIVE)
+	restored.select_activity(SEEKER, work, 20.0)
+	assert_false(restored.get_person(SEEKER).has("companion"))
+	assert_true("VISIT" in _ids(town._options(SEEKER, work)))
+	life.minute = 1080.0
+	assert_false("VISIT" in _ids(town._options(SEEKER, work)), "stale")
+	mind.knowledge.record_sighting(RELATIVE, "outdoors", Vector2(8, 8), 1079.0, "seen_again")
+	mind.knowledge.record(RELATIVE, "status", "dead", NpcKnowledge.Status.OBSERVED,
+		NpcKnowledge.SELF_SOURCE, "ev:death", "death:" + RELATIVE, 1080.0, 1.0)
+	assert_false("VISIT" in _ids(town._options(SEEKER, work)), "known loss")
+	town.free()
+
+func test_distress_favors_familiar_faces_and_recent_conversation_makes_room_for_others() -> void:
+	var mind := NpcMindState.new("a")
+	mind.relationships.seed_relationship("old", {"familiarity": 1.0, "trust": 0.6})
+	mind.relationships.seed_relationship("new", {"familiarity": 0.1})
+	mind.relationships.seed_relationship("unsafe", {"affection": 1.0, "fear": 0.8})
+	var traits: Dictionary = {"curiosity": 1.0}
+	var curious := NpcCompany.new(mind, traits, [], 540.0)
+	assert_true(curious.preference("new") > curious.preference("old"))
+	assert_eq(curious.preference("unsafe"), -INF)
+	mind.feel("grief", 1.0, "kin", "death", "loss", 540.0)
+	var grieving := NpcCompany.new(mind, traits, [], 540.0)
+	assert_true(grieving.preference("old") > grieving.preference("new"))
+	var history: Array = [{"with": "old", "minute": 539.0, "delivered": true}]
+	var after := NpcCompany.new(mind, traits, history, 540.0)
+	assert_true(after.preference("old") < grieving.preference("old"))
+
+func test_leisure_reflects_need_for_company_and_holds_the_choice_until_the_slot_ends() -> void:
+	var town: TownLife = _town(1050.0)
+	var life: TownLifeState = town.save_game.life
+	var plan: Dictionary = NpcRoutinePlan.current(life.get_person(SEEKER).plan, life.minute)
+	assert_eq(plan.kind, "visit")
+	var mind: NpcMindState = town.save_game.minds.get_mind(SEEKER)
+	mind.needs.social = 1.0
+	assert_eq(town._options(SEEKER, plan)[0].kind, "socialize")
+	mind.needs.social = 0.0
+	life._personalities[SEEKER].traits.sociability = 0.15
+	var quiet: Dictionary = town._options(SEEKER, plan)[0]
+	assert_eq(quiet.kind, "walk")
+	life.select_activity(SEEKER, quiet, 20.0)
+	mind.needs.social = 0.6
+	life.advance(21.0)
+	assert_eq(town._options(SEEKER, plan)[0].kind, "walk")
+	town.free()

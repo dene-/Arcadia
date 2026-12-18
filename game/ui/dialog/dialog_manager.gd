@@ -26,6 +26,8 @@ var _dialog_text: RichTextLabel
 var _speaker_name: Label
 var _next_page_indicator: Control
 var _chat_container: Control
+var _reply_menu: NpcReplyMenu
+var _choices: Array[Dictionary] = []
 var _chat_line_edit: LineEdit
 var _chat_send_button: Button
 var _chat_cancel_button: Button
@@ -93,6 +95,9 @@ func _process(delta: float) -> void:
 func _input(event: InputEvent) -> void:
 	if not _is_open:
 		return
+	if is_instance_valid(_reply_menu) and _reply_menu.is_visible_in_tree() and _reply_menu.navigate(event):
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed("ui_cancel") or _is_escape_key_pressed(event):
 		close_dialog()
 		get_viewport().set_input_as_handled()
@@ -143,6 +148,9 @@ func advance_dialog() -> void:
 		return
 
 	if not _has_next_page():
+		if is_instance_valid(_reply_menu) and _reply_menu.visible:
+			_reply_menu.confirm()
+			return
 		if not _end_after_response and _able_to_chat:
 			return
 		close_dialog()
@@ -159,10 +167,13 @@ func close_dialog() -> void:
 
 	_dialog_generation += 1
 	_conversation.cancel()
+	if _speech_player != null:
+		_speech_player.finish()
 	_end_player_session()
 	var finished_source: Node = _active_source if is_instance_valid(_active_source) else null
 	_active_source = null
 	_active_text = ""
+	_choices.clear()
 	_active_pages.clear()
 	_able_to_chat = false
 	_is_open = false
@@ -198,6 +209,11 @@ func _bind_dialog_ui() -> bool:
 	if _dialog_panel == null or _dialog_text == null or _next_page_indicator == null:
 		return false
 
+	if not is_instance_valid(_reply_menu) or _reply_menu.get_parent() != _dialog_panel.get_parent():
+		_reply_menu = NpcReplyMenu.new()
+		_reply_menu.hide()
+		_dialog_panel.get_parent().add_child(_reply_menu)
+		_reply_menu.chosen.connect(_on_choice)
 	_configure_dialog_text()
 	if _chat_line_edit != null:
 		if not _chat_line_edit.text_submitted.is_connected(_on_chat_submitted):
@@ -233,6 +249,7 @@ func _start_dialog(source: Node) -> bool:
 	_set_speaker_name(source.get_npc_profile().profile_name if source is BaseNpc \
 		and source.get_npc_profile() != null else "")
 	_active_text = ""
+	_choices.clear()
 	_active_pages.clear()
 	_able_to_chat = _source_is_able_to_chat(source)
 	_end_after_response = false
@@ -342,6 +359,8 @@ func _show_current_page() -> void:
 
 	_clear_chat_ui()
 	_typewriter.begin(_dialog_text, _active_pages[_page_index])
+	if not _choices.is_empty() and not _has_next_page() and not _end_after_response and _able_to_chat:
+		_reply_menu.present(_choices, _dialog_panel, _dialog_text, _speaker_name, _active_source as BaseNpc)
 	_update_next_page_indicator()
 	if _speech_player != null:
 		_speech_player.ensure_started()
@@ -370,7 +389,7 @@ func record_npc_event(profile: NpcProfile, event: String) -> void:
 func get_memory_store() -> NpcMemoryStore:
 	return _conversation.store
 
-func _resolve_dialog_text_async(source: Node, player_message: String) -> Dictionary:
+func _resolve_dialog_text_async(source: Node, player_message: String, topic: String = "") -> Dictionary:
 	if is_instance_valid(source) and source.has_method("get_npc_profile"):
 		var profile: NpcProfile = source.call("get_npc_profile")
 		if profile != null and not profile.npc_id.is_empty():
@@ -398,7 +417,7 @@ func _resolve_dialog_text_async(source: Node, player_message: String) -> Diction
 					var actor: BaseNpc = source_ref.get_ref() as BaseNpc
 					return actor == null or (actor.life_revision == revision and actor.world_space == space)
 				var result: Dictionary = await _conversation.request(
-					profile, current, player_message, _decisions, attempt_current)
+					profile, current, player_message, _decisions, attempt_current, topic)
 				if not still_current.call():
 					return {}
 				if result.get("interrupted", false) or (npc != null
@@ -409,6 +428,8 @@ func _resolve_dialog_text_async(source: Node, player_message: String) -> Diction
 					continue
 				if not result.is_empty():
 					return result
+				if _decisions.transport is NpcLocalPolicy:
+					return {"response": "Sorry, I lost the thread. What were you asking?", "local_topic": "hello"}
 				break
 	if is_instance_valid(source) and source.has_method("get_dialog_text"):
 		var source_text: String = str(source.call("get_dialog_text")).strip_edges()
@@ -424,6 +445,14 @@ func _apply_dialog_result(result: Dictionary) -> void:
 			player.surrender()
 	_end_after_response = result.get("end_conversation", false) == true
 	_farewell_remaining = -1.0
+	_choices.clear()
+	var local := _decisions.transport as NpcLocalPolicy
+	if local != null and _active_source is BaseNpc and (result.has("local_topic") or not local.use_models \
+			or not result.has("memory_writes")):
+		var profile: NpcProfile = _active_source.get_npc_profile()
+		if profile != null:
+			_choices = NpcLocalDialogue.choices(local.world, String(profile.npc_id),
+				str(result.get("local_topic", "hello")), str(result.get("response", "")))
 	_active_text = str(result.get("response", ""))
 	_active_pages = _paginator.paginate(_active_text, _dialog_text)
 	if _active_pages.is_empty():
@@ -440,7 +469,10 @@ func _update_chat_ui() -> void:
 			_farewell_remaining = FAREWELL_HOLD_SECONDS
 		return
 
-	if can_show and _able_to_chat and _chat_container != null:
+	if can_show and _able_to_chat and not _choices.is_empty():
+		_chat_container.hide()
+		_reply_menu.enable_choices()
+	elif can_show and _able_to_chat and _chat_container != null:
 		_chat_container.show()
 		if _chat_line_edit != null:
 			_chat_line_edit.grab_focus()
@@ -448,15 +480,25 @@ func _update_chat_ui() -> void:
 		_chat_container.hide()
 
 func _clear_chat_ui() -> void:
+	if is_instance_valid(_reply_menu):
+		_reply_menu.dismiss()
 	if _chat_container != null:
 		_chat_container.hide()
 	if _chat_line_edit != null:
 		_chat_line_edit.text = ""
 		_chat_line_edit.release_focus()
 
-func _send_player_message(player_message: String) -> void:
+func _on_choice(topic: String, line: String) -> void:
+	if not is_instance_valid(_reply_menu) or not _reply_menu.is_visible_in_tree():
+		return
+	if topic == "farewell" or _choices.has({"topic": topic, "line": line}):
+		_send_player_message(line, topic)
+
+func _send_player_message(player_message: String, topic: String = "") -> void:
 	if not _is_open or not is_instance_valid(_active_source) \
 		or _is_waiting_for_backend or _end_after_response:
+		return
+	if not _choices.is_empty() and topic.is_empty():
 		return
 	_clear_chat_ui()
 	_page_index = 0
@@ -468,12 +510,14 @@ func _send_player_message(player_message: String) -> void:
 
 	var source := _active_source
 	var generation: int = _dialog_generation
-	var backend_result := await _resolve_dialog_text_async(source, player_message)
+	var backend_result := await _resolve_dialog_text_async(source, player_message, topic)
 	if not _is_open or _active_source != source or generation != _dialog_generation:
 		return
 	_apply_dialog_result(backend_result)
 
 func _on_chat_submitted(text: String) -> void:
+	if not _choices.is_empty():
+		return
 	var trimmed := text.strip_edges()
 	if trimmed.is_empty():
 		return

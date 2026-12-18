@@ -250,3 +250,32 @@ func test_social_decisions_retrieve_only_the_speakers_bounded_personal_memories(
 	assert_eq(payload.current.memories.size(), NpcMemoryRetriever.MAX_RECALLS)
 	assert_false(JSON.stringify(payload.current.memories).contains("private secret"))
 	assert_false(payload.current.memories[0].has("weak_details"))
+
+func test_in_a_crowd_the_initiator_picks_a_friend_over_the_first_available_neighbor() -> void:
+	var friend: BaseNpc = _resident("social_c", Vector2(4980, 5000))
+	var state: TownLifeState = _encounters.state
+	state.ensure_person("social_c", 4, ["social_a", "social_b", "social_c"], ["square"])
+	state.minute = 702.0 # Rotate to social_a.
+	var graph: NpcRelationshipGraph = state.minds.get_mind("social_a").relationships
+	graph.seed_relationship("social_b", {}, true)
+	graph.seed_relationship("social_c", {"trust": 0.9, "affection": 0.7}, true)
+	_first.get_npc_profile().social_traits = {"curiosity": 1.0, "sociability": 1.0}
+	_backend.hold("social")
+	await _scene.get_tree().physics_frame
+	_encounters.mingle([_first, _second, friend])
+	assert_true(_encounters.is_busy("social_a"))
+	assert_true(_encounters.is_busy("social_c"))
+	assert_false(_encounters.is_busy("social_b"))
+	_encounters.interrupt("social_a")
+	_backend.release_all()
+
+func test_a_listener_can_avoid_someone_they_fear() -> void:
+	var state: TownLifeState = _encounters.state
+	state.minds.get_mind("social_b").relationships.seed_relationship("social_a", {"fear": 0.7}, true)
+	_first.get_npc_profile().social_traits = {"curiosity": 1.0, "sociability": 1.0}
+	_backend.hold("social")
+	await _scene.get_tree().physics_frame
+	_encounters.mingle([_first, _second])
+	assert_eq(_backend.call_count("social"), 0)
+	assert_eq(state.get_person("social_a").encounters, 0)
+	_backend.release_all()

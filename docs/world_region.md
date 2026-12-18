@@ -1,6 +1,6 @@
 # Rekala region
 
-The main scene now builds a 304 × 240 tile region (2,432 × 1,920 pixels). Rekala is fixed: 33 residents in twelve households, workshops with trade props, a well and market square, an orchard, a fenced cemetery, a fenced farm field and an animated windmill. Three arched stone bridges connect the woodland routes across the river. Nine forest clearings and four town approaches contain 35 goblins/orcs. The closest encounter is along the west road outside the fence. Monsters retain their existing restart behavior.
+The main scene builds a 304 × 240 tile region (2,432 × 1,920 pixels). Rekala has 33 residents in twelve households. Follow the high street through the workshops, inn and market to the river. The northern lane serves the orchard and mill. The southern lane runs past the school, cemetery and strip fields. The layout draws on the lanes, enclosed house plots and cultivation ridges recorded at [Onley](https://historicengland.org.uk/listing/the-list/list-entry/1003900). Three arched stone bridges connect the woodland routes across the river. Nine forest clearings and four town approaches contain 35 goblins/orcs. The closest encounter is along the west road outside the fence. Monsters retain their existing restart behavior.
 
 The first game launch assigns `world.region_seed` in `user://npc_world.json`. Subsequent launches recreate the same tree, ground-detail and enemy placements. Rocks, fallen wood, undergrowth and bank reeds come from a separate generator seeded from the same value, so adding them did not move existing trees or enemies. Town buildings, roads, crossings, fences and encounter landmarks are authored coordinates, independent of the seed. Named NPC IDs and persistent deaths are preserved. Older saves gain a seed without resetting their memories. The existing explicit world reset also clears the seed; do not delete a save just to change the scenery.
 
@@ -27,25 +27,50 @@ The importer copies selected original sheets to ignored `assets/art/world_packs/
 ## Editing and extension
 
 - `game/world/region/region_layout.gd`: pure seeded placement, fixed town homes, roads, dooryards, clearings, forest props/ground cover and reserved space. Coordinates are terrain cells, eight pixels each. `is_swamp` is the wetland outline shared by terrain and tree species.
-- `region_terrain.gd`: grass/dirt/stone terrain connections, animated river shores, wetland transition tiles, the stone bridges and boundary collision. A bridge's deck is the three rows around its row; the river barrier closes the arches and a strip under the front parapet closes the deck edge.
-- `region_town.gd`: cottage patterns, per-trade signs and yard props, square, farm, orchard, windmill, the fence network and named NPC instances. Fences are one cell set (town ring, cemetery, field): rails, posts, corners and T-joints follow neighbouring cells, gaps open wherever a road passes and the fence stops at the river bank. Yard props that would land on a street are skipped. NPC data is duplicated before local roam tuning; profiles keep their stable IDs.
-- `region_art.gd`: cached atlas textures and the named prop catalog (`PROPS`: sheet, region, collision footprint; `GROUND_COVER`: sheet, region). Every region is whole 8 px cells around one complete sprite; footprints are in sprite-local pixels and art and collision share the footprint's bottom-centre as their origin. `prop()` adds the pack's cast shadow when one exists and can mirror a prop around its footprint. Trees sort at their feet and collide at their trunks; the windmill uses a polygon matching its base. Ground cover draws below actors and never collides.
+- `region_terrain.gd` builds the ground, paths, market cobbles, animated shores, wetland, bridges and boundary collision. Each bridge has three walkable rows between the parapets. The river barrier closes the arches.
+- `region_town.gd` places buildings, trade signs, yards, stalls and residents. Kitchen plots have gates, while the grain strips follow the slope in the open. Roads cut gaps in the fences. Keep household doors clear for interior transitions and NPC spawns.
+- `region_art.gd`: cached atlas textures and the named prop catalog (`PROPS`: sheet, region, collision footprint; `GROUND_COVER`: sheet, region). Every region is whole 8 px cells around one complete sprite; footprints are in sprite-local pixels and art and collision share the footprint's bottom-centre as their origin. `prop()` registers outdoor silhouettes with the atmosphere and can mirror a prop around its footprint. Standalone props use the pack's supplied shadows. Trees sort at their feet and collide at their trunks; the windmill uses a polygon matching its base. Ground cover draws below actors and never collides.
 - `rekala_region.gd`: scene composition and save integration. Trees vary by mirroring and a slight tint; clearing ruins are placed off the clearing's road. Generated nodes appear beneath `World/Region` in the Remote tree.
-- `game/resources/world/`: reusable TileSets and separate cottage wall/roof TileMapPatterns. Each house draws its Roof layer over Walls so transparent roof pixels reveal the building underneath. Both layers share one origin and the house's depth sorting.
-- `game/world/life/town_cemetery.gd`: grave plots, headstones and name labels; its enclosure is part of the town fence.
+- `game/world/life/town_cemetery.gd` owns the reserved grave plots, headstones and name labels. Keep the six columns of plots accessible from the east gate.
+
+### Village artwork
+
+The original village atlases live in `assets/art/tilesets/towns/`. The pack still supplies the forest and orchard trees, well, windmill, tools and shop signs.
+
+- `rekala.png` contains 18 building exteriors in three rows of six 96 × 72 frames. Each building's zero-based `art` slot selects a frame. Its bottom centre sits on the door, and its collision width is `40 + 8 × extra` pixels. Below the exteriors are the stalls, props, crops, fences and shadows. Rail tiles start at pixel (0, 248) and use the four connection bits in `RegionArt.fence`. The original modular cottage patterns remain available separately in `game/resources/world/`.
+- `lanes.png` uses 12 columns of 8 × 8 cells. Dirt, cobbles and soil begin at rows 0, 5 and 10. Each surface has four rows ordered by `RegionTerrain.MASKS` and one row of interior variants. Grass fills row 15. Paths extend under cobbles to avoid grass seams at the market.
+- `undergrowth.png` adds ground detail below the moving plants and shadows. Rows 0–9 have eight variants per surface, rows 10–13 contain 16 px flower and fern patches, and row 14 is for the market. `RegionTerrain` samples the region seed independently so adding ground cover leaves the saved layout and encounters intact.
+- `homesteads.png` supplies room framing, floors, textiles, windows, hearths and furniture. The renderer combines these with the pack’s trade equipment, plants, pictures and smaller props. Interior art uses the same bottom-centre pivot as the village exteriors.
 
 Select the World node in the editor to change `Preview Seed` and click **Rebuild region preview**. Editor previews show static NPC and enemy sprites without AI, physics, provider calls or access to the player save. Runtime actors spawn when the game runs; enemies are named `Enemy00`, `Enemy01`, etc. beneath `World/Region` in the Remote tree. The runtime seed comes from the save, not the preview setting. New landmarks should reserve their footprint before the tree pass and connect to the road graph. Keep saved landmark positions stable when extending a released world.
 
-Houses are exterior scenery. Enemy movement still uses the existing local chasing/roaming behavior; this change supplies clear encounters and routes, not a new navigation system. Forest placements are procedural; town layout and route topology are authored.
+Homes and the school have interiors. Barns and stores are exterior scenery. Enemy movement still uses the existing local chasing/roaming behavior; this change supplies clear encounters and routes, not a new navigation system. Forest placements are procedural; town layout and route topology are authored.
+
+### Pixel grid and lighting
+
+**All visuals must follow the game pixel grid.** A terrain tile measures eight game pixels per side. At integer zoom, each source pixel covers a solid square of display pixels. This also applies to the edges of shadows, lamp falloff, wind displacement, particles and their halos. Use nearest sampling and whole game pixels for drawn effects. Keep camera interpolation independent of this artwork rule.
+
+Use **Preview Hour** on the World node to inspect the light at different times without changing a save. In game, `TownLife` passes the saved clock and the active room’s lighting to `Region/Atmosphere`. Entering a room switches to its daylight or night tint and hides outdoor lights and particles. Leaving stops its firelight animation and restores the outdoor sky immediately. The HUD has its own canvas layer.
+
+- `game/world/region/effects/region_atmosphere.gd` shares materials within one region, caches stepped contact shadows by footprint and adds warm local lights to homes, lanterns and the forge.
+- `interior_lighting.gd` uses each room’s window and partition coordinates to clip the sunlight. `sunbeam.gdshader` draws a pane pattern on the floor and a fainter shaft with drifting dust above the furniture. Both passes sample whole game pixels and follow the outdoor sun.
+- `firelight.png` uses eight 16 × 16 frames per row for tapers, lanterns, hearths, grates, oven coals and unlit tapers. Flames sort with their furniture. Their light textures use the same nearest-sampled falloff as outdoor lamps. Only the active room updates flicker, at 12 steps per second.
+- `projected_shadow.gdshader` projects sprite silhouettes from their feet. It samples at whole game pixel centres, including at diagonal edges. The SunShadows canvas group combines opaque silhouettes before applying daylight opacity once. Contact shading stays separate.
+- `canopy.gdshader` moves each tree crown as a unit by up to one game pixel in either direction. The lowest seven pixels above the anchor stay fixed. Preserve the signed atlas width when compensating for mirrored trunks.
+- `wind.gdshader` bends low vegetation and crops with a passing gust.
+- `ambient_motes.gd` draws camera-visible patches of drifting pollen by day and blinking fireflies by night. The river attracts more fireflies.
 
 ## Verification
 
 ```bash
 "$GODOT" --headless --path . --script res://tests/test_runner.gd
 "$GODOT" --headless --path . --script res://tools/world/check_region.gd
+"$GODOT" --path . --script res://tests/integration/region_effects_test.gd
 "$GODOT" --path . --script res://tools/world/capture_region.gd -- /tmp/rekala 2
 ```
 
-The second check requires the local art. It instantiates the real world with an isolated temporary save and disabled provider endpoints. It checks every resident and the 35 enemies, walkable bridge decks with closed sides, prop footprints, houses/water, unobstructed spawn spots for each household, open town gates, intact swamp crops, the first encounter's distance from the west gate and a nearby enemy's chase decision. It never writes the player's save.
+The second check requires the local art. It instantiates the real world with an isolated temporary save and disabled provider endpoints. It checks every resident and the 35 enemies, walkable bridge decks with closed sides, prop footprints, houses/water, unobstructed spawn spots for each household, open town gates, routes to doors, gathering points, kitchen gardens, the windmill and grave plots, intact swamp crops, the first encounter's distance from the west gate and a nearby enemy's chase decision. It never writes the player's save.
+
+The effects test needs a display and local art. It compares 3× and 6× shadows and night effects against a nearest-neighbour enlargement of a native frame, checks that overlapping cast shadows have the same shade as one shadow, and compares moving crowns and stationary trunks to the original sprites in both orientations.
 
 The capture tool needs a display (omit `--headless`). It renders an overview plus a grid of 1920 × 1080 PNGs at the given camera zoom; pass `x,y` world positions after the zoom to capture specific spots. It uses the same isolated save and freezes actors.
