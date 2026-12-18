@@ -786,6 +786,9 @@ func resolve_animation_name(animation_name: StringName) -> StringName:
 	if npc_data.sprite_frames == null:
 		return &""
 
+	if animation_name == &"idle" and daily_routine != null and daily_routine.activity == "work" \
+			and npc_data.sprite_frames.has_animation(&"work") and earns_work_credit():
+		return &"work"
 	if npc_data.sprite_frames.has_animation(animation_name):
 		return animation_name
 

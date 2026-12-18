@@ -51,6 +51,8 @@ var _sociability: Dictionary[String, float] = {}
 var _light: CanvasModulate
 var _atmosphere: RegionAtmosphere
 var _clock: Label
+var _climate: Dictionary = {}
+var _props: Dictionary[String, ResidentProps] = {}
 
 func _ready() -> void:
 	set_process(false)
@@ -90,6 +92,8 @@ func _ready() -> void:
 	ids.sort()
 	encounters = TownEncounters.new()
 	encounters.state = save_game.life
+	encounters.population = save_game.population
+	encounters.economy = save_game.economy
 	encounters.store = save_game.memory
 	encounters.decisions = decisions
 	encounters.seed_value = save_game.get_npc_seed()
@@ -106,6 +110,11 @@ func _ready() -> void:
 		npc.daily_routine.npc_id = id
 		buildings.restore(npc, id, save_game.life.get_person(id))
 		_add_brain(npc, id)
+		if DisplayServer.get_name() != "headless":
+			var props := ResidentProps.new()
+			props.setup(npc, _brains[id], save_game.population.people[id].job, id)
+			npc.add_child(props)
+			_props[id] = props
 		_revisions[id] = npc.life_revision
 		_update_context(npc, id)
 	_bootstrap_knowledge(ids)
@@ -146,7 +155,8 @@ func _process(delta: float) -> void:
 	var elapsed_minutes: float = delta * minutes_per_second
 	save_game.life.advance(elapsed_minutes)
 	funerals.advance(delta)
-	save_game.economy.settle(save_game.life.minute, save_game.population, save_game.dead_npcs)
+	save_game.economy.settle(save_game.life.minute, save_game.population, save_game.dead_npcs,
+		_climate.get("season", "spring"), save_game.life.ambitions)
 	_tick += delta
 	for id: String in _actors.keys():
 		if not is_instance_valid(_actors[id]):
@@ -178,6 +188,7 @@ func _process(delta: float) -> void:
 		_revisions[id] = npc.life_revision
 	if _tick < 1.0:
 		return
+	var minutes: float = _tick * minutes_per_second
 	_tick = 0.0
 	var ids: Array[String] = _actors.keys()
 	ids.sort()
@@ -186,6 +197,7 @@ func _process(delta: float) -> void:
 		var npc: BaseNpc = _actors[id]
 		save_game.life.ensure_person(id, save_game.get_npc_seed(), ids, ["market", "garden", "square"],
 			save_game.population, save_game.dead_npcs)
+		_advance_projects(id, npc, minutes)
 		# Each system only requests tasks; the brain's priorities settle who moves the resident.
 		watch.maintain(npc, id)
 		funerals.maintain(npc, id)
@@ -209,6 +221,35 @@ func _process(delta: float) -> void:
 			save_game.life.minute)
 		saves.request(&"hourly_upkeep")
 
+func _advance_projects(id: String, npc: BaseNpc, minutes: float) -> void:
+	var task: NpcTask = _brains[id].controller.current
+	var activity: StringName = &""
+	if task is NpcRoutineTask and npc.can_follow_routine() and not npc.is_sleeping():
+		activity = task.confirmed_engagement()
+	elif task is NpcGuardTask and npc.earns_work_credit():
+		activity = &"patrol"
+	var life: TownLifeState = save_game.life
+	if life.bonds.appointment(id, life.day()) == "player":
+		var arrived: bool = activity == &"visit" and life.planned_place(id) == "square"
+		var player := get_tree().get_first_node_in_group(&"players") as BasePlayer
+		var seen: bool = arrived and player != null and player.health > 0 \
+			and player.global_position.distance_to(npc.global_position) <= 48.0 \
+			and NpcPerception.can_see(npc, player)
+		if life.bonds.wait_for_player(life, id, arrived, seen):
+			saves.request(&"appointment")
+	if activity == &"medicine":
+		var house: String = save_game.population.household_for(id)
+		var patient: String = save_game.economy.unwell.get(house, "")
+		if save_game.economy.fetch_medicine(house):
+			var mind: NpcMindState = save_game.minds.get_mind(patient)
+			mind.relationships.apply_delta(id, {"trust": 0.06, "affection": 0.08},
+				"care:%s:%d" % [id, save_game.life.day()])
+			save_game.life.interrupt(id)
+			saves.request(&"family_care")
+	if save_game.life.ambitions.advance(id, activity, minutes, save_game.life.day(),
+			save_game.population.household_for(id), save_game.economy):
+		saves.request(&"resident_project")
+
 func _update_environment() -> void:
 	_clock.text = save_game.life.clock_text()
 	var lighting: InteriorLighting
@@ -216,7 +257,11 @@ func _update_environment() -> void:
 		if buildings.rooms.has(player.world_space):
 			lighting = buildings.rooms[player.world_space].lighting
 			break
-	_atmosphere.set_minute(save_game.life.minute, lighting)
+	_climate = TownClimate.at(save_game.region_seed, save_game.life.minute)
+	_atmosphere.set_minute(save_game.life.minute, lighting, _climate.weather)
+	for id: String in _props:
+		if is_instance_valid(_props[id]):
+			_props[id].climate = _climate
 
 func _exit_tree() -> void:
 	decisions.request_settled.disconnect(_on_request_settled)
@@ -393,6 +438,8 @@ func _choose_activity(npc: BaseNpc, id: String) -> void:
 			duration = choice.duration_minutes
 			# "priority": the resident's own needs or commitments chose what the judgment did not.
 			service = "jev" if choice.endorsed else "priority"
+			if decisions.transport is NpcLocalPolicy and not decisions.transport.use_models:
+				service = "local"
 			break
 	_trace(id, NpcDecisionTrace.GOAL, {"reason": service,
 		"outcome": NpcDecisionTrace.code(NpcDecisionResult.Outcome.keys()[result.outcome]),
@@ -465,7 +512,7 @@ func _plan_routine(npc: BaseNpc, id: String) -> void:
 	var preferred: Dictionary = NpcRoutinePlan.current(person.plan, save_game.life.minute)
 	if person.activity == "rest" and preferred.kind != "rest":
 		# Waking is a schedule obligation, independent of model latency or repeated REST choices.
-		if preferred.kind == "visit":
+		if preferred.kind in ["visit", "work", "play", "walk", "socialize"]:
 			preferred = _options(id, preferred)[0]
 		save_game.life.select_activity(id, preferred, 20)
 		_trace(id, NpcDecisionTrace.GOAL, {"reason": "scheduled_wakeup", "selected": "PLAN"})
@@ -621,6 +668,25 @@ func _options(id: String, preferred: Dictionary) -> Array[Dictionary]:
 	var hour: int = int(save_game.life.minute / 60.0) % 24
 	if hour >= 6 and hour < 21:
 		_add_commitment_options(options, id)
+	var household: String = save_game.population.household_for(id)
+	var patient: String = save_game.economy.unwell.get(household, "")
+	if patient == id and preferred.kind not in ["rest", "meal", "patrol"]:
+		options[0] = {"id": "PLAN", "kind": "rest", "place": "home:" + id,
+			"description": "Stay in bed until I feel better."}
+		return options
+	if not patient.is_empty() and preferred.kind in ["work", "visit", "socialize", "walk"] \
+			and save_game.economy.can_buy(household, "medicine") and save_game.economy.shopper(
+				save_game.population, household, save_game.life.day(), save_game.dead_npcs) == id:
+		options[0] = {"id": "PLAN", "kind": "medicine", "place": "market",
+			"description": "Fetch medicine for %s." % _name_of(patient)}
+		return options
+	var weather: Dictionary = TownClimate.at(save_game.region_seed, save_game.life.minute)
+	var place: Dictionary = _places.get(preferred.place, {})
+	var outside: bool = not place.has("space")
+	if weather.wet and outside and preferred.kind in ["work", "play", "walk", "visit", "socialize"]:
+		options[0] = {"id": "PLAN", "kind": "indoors", "place": "home:" + id,
+			"description": "Wait out the %s at the family table." % weather.weather}
+		return options
 	if preferred.kind in ["school", "patrol", "meal"]:
 		return options
 	var resident: Dictionary = save_game.population.people[id]
@@ -636,6 +702,20 @@ func _options(id: String, preferred: Dictionary) -> Array[Dictionary]:
 	var evening: bool = hour >= 17 and hour < 22
 	if hour >= 6 and hour < 22:
 		_add_company_options(options, id, person, hour)
+		if preferred.kind in ["visit", "socialize", "play", "walk"]:
+			var friend: String = save_game.life.bonds.appointment(id, save_game.life.day())
+			var mind: NpcMindState = save_game.minds.get_mind(id)
+			if not friend.is_empty() and not mind.knowledge.knows_dead(friend) \
+					and not NpcCompany.wary(mind.relationships.get_relationship(friend)) \
+					and hour >= 16 and hour < 18:
+				options[0] = {"id": "PLAN", "kind": "visit", "place": "square",
+					"companion": friend, "description": "Meet %s in the square." % _name_of(friend)}
+				return options
+			var step: Dictionary = save_game.life.ambitions.next_step(id, save_game.life.day(),
+				resident.household, save_game.economy, id == save_game.economy.shopper(
+					save_game.population, resident.household, save_game.life.day(), save_game.dead_npcs))
+			if not step.is_empty() and _places.has(step.place):
+				options[0] = {"id": "PLAN"}.merged(step)
 		var eatery: String = "tavern" if evening or (hour >= 11 and hour < 14) else "market"
 		_add_option(options, "MEAL", "meal", _seated_place(id, "meal", eatery), "Take a meal break here.")
 	if hour >= 6 and hour < 21:
@@ -784,7 +864,7 @@ func _name_of(id: String) -> String:
 	return String(save_game.population.people.get(id, {}).get("name", id))
 
 func _add_option(options: Array[Dictionary], id: String, kind: String, place: String, reason: String) -> bool:
-	if not _places.has(place):
+	if not _places.has(place) or options.size() >= 8:
 		return false
 	if id in ["SOCIAL", "VISIT", "WALK"]:
 		var crowd: int = 0
@@ -811,6 +891,8 @@ func destination(id: String, selected: Dictionary) -> Dictionary:
 	# Only shared town places spread their visitors; a grave or a sighting is one exact spot.
 	var spread: bool = space == &"outdoors" and _places.has(selected.place)
 	var point: Vector2 = place.position + (offset if spread else Vector2.ZERO)
+	if selected.get("companion") == "player":
+		point = place.position + Vector2(8, 0)
 	if spread and selected.has("sighting"):
 		# Stand a conversational distance to one side of the remembered spot.
 		var sighting: Vector2 = selected.sighting
@@ -820,7 +902,7 @@ func destination(id: String, selected: Dictionary) -> Dictionary:
 		var assigned: Dictionary = place.get("assigned", {})
 		var index: int = assigned[id] if assigned.has(id) else _free_seat(id, selected.place, seats)
 		point = seats[index % seats.size()]
-	elif selected.kind == "meal" and buildings.rooms.has(space):
+	elif selected.kind in ["meal", "indoors"] and buildings.rooms.has(space):
 		point = buildings.rooms[space].meal_for(id)
 	return {"space": space, "point": point, "label": place.label}
 

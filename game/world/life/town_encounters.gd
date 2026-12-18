@@ -23,6 +23,8 @@ const SILENCE: String = "silence"
 const DOUBTED_BELIEF: float = 0.3
 static var _id_pattern: RegEx
 var state: TownLifeState
+var population: TownPopulation
+var economy: TownEconomy
 var store: NpcMemoryStore
 var decisions: NpcDecisionService
 var seed_value: int
@@ -313,6 +315,9 @@ func _run(first: BaseNpc, second: BaseNpc, a: String, b: String, rev_a: int, rev
 			else "Discussed %s's account: %s" % [topic.originator_name, topic.text])
 		state.remember_exchange(speaker_id, listener_id, summary, session_id, speaker_id, listener_id)
 		state.remember_exchange(listener_id, speaker_id, summary, session_id, speaker_id, listener_id)
+		# Rumor trust is handled only by record_hearsay and its per-origin receipts.
+		if topic.is_empty():
+			state.bonds.meet(state, population, speaker_id, listener_id, economy)
 		# The exchange reached both residents, so each one's need for company eases once.
 		for id: String in [a, b]:
 			var task: NpcSocialTask = _sessions[token].tasks.get(id) as NpcSocialTask
@@ -396,6 +401,7 @@ func _speak(npc: BaseNpc, session_id: String, line: String) -> bool:
 	if not npc.begin_speech(session_id, true):
 		return false
 	if npc.show_spoken_reaction(line, session_id):
+		state.dialogue.delivered(String(npc.get_npc_profile().npc_id), line)
 		return true
 	npc.end_speech(session_id)
 	return false

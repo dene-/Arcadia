@@ -185,11 +185,13 @@ It owns dialog session flow:
 - paginating text
 - typewriter reveal
 - voice character ticks
-- free chat input (there are no reply buttons; the player always types)
+- offline reply choices, or free chat input for an enabled, responding model
 
 Helper classes:
 
-- `NpcConversation`: context construction, one `POST /v2/dialogue/chat` request through `NpcDecisionService`, validation and successful exchange commits
+- `NpcReplyMenu` lays out contextual replies and forwards the selected intent and line.
+- `NpcLocalDialogue` builds choices and responses from the speaker’s circumstances and recent lines.
+- `NpcConversation` constructs context, requests one exchange through `NpcDecisionService` and commits valid, current responses.
 - `NpcCognition`: shared cognition service, independent of dialogue presentation
 - `NpcDecisionService`: the only scheduler of backend cognition and dialogue requests
 - `NpcEventProcessor`: bounded background assessment and separate speech generation

@@ -12,6 +12,9 @@ var minute: float = 480.0:
 		minute = value
 		time_changed.emit(minute)
 var rumors := TownRumors.new()
+var ambitions := ResidentAmbitions.new()
+var bonds := TownBonds.new()
+var dialogue := NpcLocalDialogue.new()
 var _people: Dictionary = {}
 var _next_event: int = 1
 var _personalities: Dictionary = {}
@@ -41,6 +44,8 @@ func issue_event_id() -> String:
 
 func ensure_person(id: String, seed_value: int, residents: Array[String], places: Array[String],
 		population: TownPopulation = null, dead: Array[String] = []) -> void:
+	if population != null:
+		ambitions.enroll(id, population.people[id])
 	var relationships: NpcRelationshipGraph = minds.get_mind(id).relationships
 	if not _people.has(id):
 		var random := NpcRoutinePlan.random_for(seed_value, id + ":social")
@@ -177,10 +182,20 @@ func remember_exchange(id: String, other: String, text: String, session_id: Stri
 		relationships.apply_delta(other, {"familiarity": 0.02}, receipt)
 
 func to_data() -> Dictionary:
-	return {"version": VERSION, "minute": minute, "next_event": _next_event,
+	var data: Dictionary = {"version": VERSION, "minute": minute, "next_event": _next_event,
 		"next_social_receipt": _next_social_receipt,
 		"people": _people.duplicate(true), "rumors": rumors.to_data(),
 		"personalities": _personalities.duplicate(true)}
+	var projects: Dictionary = ambitions.to_data()
+	var encounters: Dictionary = bonds.to_data()
+	var lines: Dictionary = dialogue.to_data()
+	if not projects.is_empty():
+		data.ambitions = projects
+	if not encounters.pairs.is_empty() or not encounters.plans.is_empty():
+		data.bonds = encounters
+	if not lines.is_empty():
+		data.dialogue = lines
+	return data
 
 func from_data(data: Variant) -> bool:
 	if not data is Dictionary or not NpcMemory.is_integer(data.get("version")) \
@@ -204,6 +219,16 @@ func from_data(data: Variant) -> bool:
 	for id: Variant in personalities:
 		if not id is String or not NpcTemperament.is_valid(personalities[id]):
 			return false
+	var checked_dialogue := NpcLocalDialogue.new()
+	if not checked_dialogue.from_data(data.get("dialogue", {})):
+		return false
+	var checked_bonds := TownBonds.new()
+	if not checked_bonds.from_data(data.get("bonds", {})):
+		return false
+	if not ambitions.from_data(data.get("ambitions", {})):
+		return false
+	bonds = checked_bonds
+	dialogue = checked_dialogue
 	minute = float(data.minute)
 	_next_event = int(data.next_event)
 	_next_social_receipt = int(data.next_social_receipt)

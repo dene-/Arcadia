@@ -15,6 +15,7 @@ INTEGRATION_TESTS=(
 	npc_safety_world_test
 	town_watch_test
 	town_life_world_test
+	npc_offline_world_test
 	town_interiors_test
 	town_traffic_test
 	actor_navigation_test

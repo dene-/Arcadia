@@ -106,6 +106,7 @@ They exit non-zero on failure. Several need the locally installed licensed world
 | Script | Purpose |
 | --- | --- |
 | `npc_cognition_scenarios_test` | Save isolation, reload stability, no information without evidence, routine goal choice, sleepers, safety sessions, reload mid-travel and player takeover |
+| `npc_offline_world_test` | Real local decisions, zero HTTP requests, varied dialogue across reloads, menu input and a simulated provider disconnect |
 | `npc_cognition_matrix_test` | Acceptance-matrix rows 7, 13, 14, 15, 19 and 20 of the cognition plan end to end |
 | `npc_cognition_soak_test` | A long simulated run checking save size growth and bounded queues and counters |
 | `npc_runtime_smoke_test` | The autoload, scene and save boundary start together and run briefly |

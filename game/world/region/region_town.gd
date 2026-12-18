@@ -114,6 +114,7 @@ func build(parent: Node2D, spawn_actors: bool, layout: RegionLayout) -> void:
 			var data: NpcData
 			if TownPopulation.FOUNDERS.values().has(id):
 				data = load("res://game/resources/actors/humans/%s_npc_data.tres" % person.job).duplicate()
+				data.sprite_frames = TownResidentArt.with_work(data.sprite_frames, person.job)
 			else:
 				data = NpcData.new()
 				data.able_to_chat = true

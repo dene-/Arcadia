@@ -25,10 +25,14 @@ func cancel() -> void:
 	_pending_request = ""
 
 func request(profile: NpcProfile, current: Dictionary, message: String,
-		decisions: NpcDecisionService, current_guard: Callable = Callable()) -> Dictionary:
+		decisions: NpcDecisionService, current_guard: Callable = Callable(),
+		topic: String = "") -> Dictionary:
 	cancel()
 	var generation: int = _generation
 	if profile == null or profile.npc_id.is_empty() or message.length() > 2000 or decisions == null:
+		return {}
+	var local := decisions.transport as NpcLocalPolicy
+	if local != null and not message.is_empty() and topic.is_empty() and not local.use_models:
 		return {}
 	# An empty message is the interaction action opening a conversation.
 	if message.is_empty():
@@ -53,6 +57,8 @@ func request(profile: NpcProfile, current: Dictionary, message: String,
 			preload("res://game/resources/actors/player_data.tres").social_identity())},
 		"recent_dialogue": turns, "memories": candidates,
 	}
+	if not topic.is_empty() and decisions.transport is NpcLocalPolicy:
+		payload.reply_topic = topic
 	var ticket := NpcDecisionTicket.create(id, NpcDecisionTicket.DIALOGUE,
 		NpcDecisionTicket.Urgency.INTERACTIVE)
 	ticket.created_minute = int(store.world_minute)
@@ -75,6 +81,10 @@ func request(profile: NpcProfile, current: Dictionary, message: String,
 	if not store.commit_exchange(id, message, result, speech, recalled, state.recent_events,
 			session_id):
 		return {}
+	if local != null and result.has("local_topic"):
+		local.world.life.dialogue.delivered(id, result.response, result.local_topic)
+		if topic == "arrange" and result.local_topic == "arrange":
+			local.world.life.bonds.invite_player(id, local.world.life.day())
 	if persist:
 		if saves == null:
 			push_error("NPC conversation cannot persist without a save coordinator.")

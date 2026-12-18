@@ -101,3 +101,18 @@ static func _add_animation(frames: SpriteFrames, animation: String, texture: Tex
 		frame.atlas = texture
 		frame.region = Rect2(column * FRAME_SIZE, row * FRAME_SIZE, FRAME_SIZE, FRAME_SIZE)
 		frames.add_frame(animation, frame)
+
+## The founders have authored single-row work sheets. Leave the shared resource intact.
+static func with_work(frames: SpriteFrames, job: String) -> SpriteFrames:
+	var role: String = job.capitalize()
+	var path: String = "res://assets/art/characters/npc/%s/Minifantasy_NPCs%sWorking.png" % [role, role]
+	if not frames is ActorSpriteFrames or not ResourceLoader.exists(path):
+		return frames
+	var result := frames.duplicate() as ActorSpriteFrames
+	var clip := ActorAnimationClip.new()
+	clip.animation_name = &"work"
+	clip.sprite_path = path
+	clip.frame_duration = 0.14
+	result.clips = result.clips.duplicate()
+	result.clips.append(clip)
+	return result

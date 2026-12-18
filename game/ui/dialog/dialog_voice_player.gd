@@ -22,6 +22,13 @@ func ensure_started() -> void:
 		play()
 	_generator_playback = get_stream_playback() as AudioStreamGeneratorPlayback
 
+func finish() -> void:
+	stop()
+	_generator_playback = null
+
+func _exit_tree() -> void:
+	finish()
+
 func play_character(character: String, character_index: int) -> void:
 	if character == " " or character == "\n" or character == "\t":
 		return

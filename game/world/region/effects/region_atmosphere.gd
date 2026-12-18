@@ -20,6 +20,8 @@ var _sun_shadows := CanvasGroup.new()
 var _shade := ShaderMaterial.new()
 var _panes := ShaderMaterial.new()
 var _motes := AmbientMotes.new()
+var _rain := TownPrecipitation.new()
+var _weather: String = "clear"
 var _lamps: Array[PointLight2D] = []
 var _contacts: Array[Rect2] = []
 var _cookies: Dictionary[int, Texture2D] = {}
@@ -48,14 +50,16 @@ func _init() -> void:
 	add_child(ambient)
 	_motes.name = "Motes"
 	add_child(_motes)
+	add_child(_rain)
 	set_minute(720.0)
 
 ## A single update per game minute, plus immediate changes on door transitions.
-func set_minute(value: float, room: InteriorLighting = null) -> void:
+func set_minute(value: float, room: InteriorLighting = null, weather: String = "clear") -> void:
 	var minute: int = posmod(floori(value), 1440)
-	if _minute == minute and _room == room:
+	if _minute == minute and _room == room and _weather == weather:
 		return
 	_minute = minute
+	_weather = weather
 	if is_instance_valid(_room) and _room != room:
 		_room.deactivate()
 	_room = room
@@ -69,14 +73,16 @@ func set_minute(value: float, room: InteriorLighting = null) -> void:
 		ambient.color = tint.lerp(Color(0.91, 0.61, 0.46), gold * 0.65)
 		room.illuminate(self, day, sun_projection(hour).x)
 	else:
-		ambient.color = sky
+		var cloudy: bool = weather != "clear"
+		ambient.color = sky.lerp(sky * Color(0.82, 0.86, 0.94), day) if cloudy else sky
 	_night = 0.0 if indoors else 1.0 - day
-	_motes.visible = not indoors
+	_rain.update_sky(weather, indoors)
+	_motes.visible = not indoors and weather not in ["rain", "snow"]
 	_motes.night = _night
 	_motes.queue_redraw()
 	_panes.set_shader_parameter("night", _night)
 	_shade.set_shader_parameter("projection", sun_projection(hour))
-	_sun_shadows.self_modulate.a = day * 0.34
+	_sun_shadows.self_modulate.a = day * (0.34 if weather == "clear" else 0.12)
 	_sun_shadows.visible = day > 0.0
 	_refresh_lamps()
 	set_process(_night > 0.0 and DisplayServer.get_name() != "headless")

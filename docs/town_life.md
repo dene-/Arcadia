@@ -4,7 +4,15 @@ The saved world seed generates each resident's personality, speech style, initia
 
 Each saved personality also has a stable `voice`: register, cadence, verbosity, directness, humor, disclosure and question frequency. Most choices follow the resident's temperament; register and humor use a separate seeded draw. Older personalities gain these choices once without rerolling traits, relationships or memories. The runtime `NpcProfile.voice` dictionary is visible in the Remote Inspector and travels with the profile to every provider request.
 
-The backend's `npc-voice.js` compiles those closed choices into concrete phrasing guidance shared by player dialogue, event reactions and resident conversations. Response modes and social tones describe the current disposition, while voice governs how that person expresses it. Shared prompts allow different sentence rhythms and levels of elaboration. Voices are tendencies, not catchphrases or mandatory jokes; evidence limits, relationship context, direct speech, farewell behavior and bubble size limits still apply. Mocks verify propagation and save stability, not the dialogue model's actual prose quality.
+The optional backend’s `npc-voice.js` compiles those closed choices into concrete phrasing guidance shared by player dialogue, event reactions and resident conversations. Response modes and social tones describe the current disposition, while voice governs how that person expresses it. Shared prompts allow different sentence rhythms and levels of elaboration. Voices are tendencies, not catchphrases or mandatory jokes; evidence limits, relationship context, direct speech, farewell behavior and bubble size limits still apply. Mocks verify propagation and save stability, not the dialogue model's actual prose quality.
+
+## Offline play
+
+The default game runs without a dialogue server, API key or model. `NpcLocalPolicy` handles activity choices, perceived events, listening, social decisions and speech. To opt in to the [model backend](../tools/server/README.md), launch the game with `ARCADIA_AI=1`. Both modes use the same saves, decision tickets, evidence checks and task priorities.
+
+Offline, click a line or use Up/Down to select and E or Enter to confirm. Left/Right and More cycle through pages. The resident’s job, their relationship with the player and their last line affect the available responses. A choice carries an explicit intent, so a change in wording cannot turn a question into a threat. The free-text field appears for model-assisted conversations. A failed text request returns the menu without committing an interpretation of the message.
+
+A resident remembers up to twenty fingerprints of delivered lines and their topics. A rolling village history discourages several people saying the same thing in a row. A follow-up draws on the current subject, then moves to a related one when the available lines run out. The authored vocabulary is finite. NPCs draw gossip only from their own active accounts.
 
 ## Ownership
 
@@ -29,7 +37,7 @@ The backend's `npc-voice.js` compiles those closed choices into concrete phrasin
 
 ## Routine and movement
 
-The clock advances 1.5 game minutes per real second by default, with a day/night tint. It pauses while the game is closed. Breakfast and lunch have varied times and locations; residents have their own workplaces and several leisure venues. Jev selects among supplied, feasible activities (`select_goal`), and Godot combines that judgment with the resident's needs, obligations, concerns and commitments (`TownLife.goal_frame`). Up to four routine decisions run concurrently (`max_decision_workers`). An unavailable, stale or invalid decision keeps the resident's own priorities or the day's plan entry.
+The clock advances 1.5 game minutes per real second by default, with a day/night tint. It pauses while the game is closed. Breakfast and lunch have varied times and locations; residents have their own workplaces and several leisure venues. The local rules or optional Jev provider rate feasible activities (`select_goal`), and Godot combines that judgment with the resident's needs, obligations, concerns and commitments (`TownLife.goal_frame`). Up to four routine decisions run concurrently (`max_decision_workers`). An unavailable, stale or invalid decision keeps the resident's own priorities or the day's plan entry.
 
 Moving bodies are excluded from the static navigation bake. Live routes detour around residents and Den, destinations reserve personal space, and local steering lets approaching walkers yield. A reserved spot is always in the walkable region the walker stands in, so a fenced garden or a pocket between fixtures is never offered to someone who cannot reach it. Blocked routes are retried. Optional visits and social destinations avoid crowded venues, and nothing sends more guests into the inn than its common room has stools. Encounters arise from proximity along routes or at destinations, rather than a global gathering command.
 
@@ -49,7 +57,7 @@ Each household has an enterable home and shop, and the town has two public rooms
 
 Lessons happen inside the schoolhouse: the `school` place has one desk per child (stable, by sorted child id), and the teacher works at the teacher's table. The `tavern` place is the inn's common room with a stool per guest (spread by day, skipping stools that other guests' routines already lead to) and a capacity of its seats. The innkeeper works the bar in the late afternoon and evening and goes to bed after closing. Some adults spend an hour in the tavern after supper, depending on the person and day. Residents who want company favor the tavern from 17:00 to 22:00. The MEAL option uses the tavern at midday (11:00–14:00) and in the evening, and the market otherwise. The inn counts visitors on their way, guests seated and people still leaving. When all stools are taken, meals move to the market by day or home in the evening, social gatherings move to the square, and optional tavern visits drop out. Outdoor town places (square, market, garden, playground, patrol points) come from `RegionLayout.TOWN_PLACES`.
 
-Residents walk through their own doors to work, eat and rest. Rest places them in bed with a sleeping pose. Interaction or nearby combat wakes them, and dialogue receives the room, activity and recent awakening. Sleeping residents cannot see events or initiate speech. Separate rooms have independent navigation and perception boundaries; actors keep their identity and cognition through transitions. Saved room membership restores residents indoors after restarting. Crafting and food consumption are not simulated.
+Residents walk through their own doors to work, eat and rest. Rest places them in bed with a sleeping pose. Interaction or nearby combat wakes them, and dialogue receives the room, activity and recent awakening. Sleeping residents cannot see events or initiate speech. Separate rooms have independent navigation and perception boundaries; actors keep their identity and cognition through transitions. Saved room membership restores residents indoors after restarting. Recipes and household food consumption settle in the economy ledger.
 
 Activity durations stop at the next daily schedule boundary. Morning wakeups run locally even while a provider is unavailable or slow; stale nighttime decisions cannot put residents back to bed. Daytime rests are bounded breaks, with no consecutive REST selection when the schedule calls for another activity, and are not offered when the plan changes within `rest_min_minutes`. Fatigue rises slowly enough (`fatigue_awake_per_minute`, one day and a half to saturate) that a normal day ends in bed rather than in afternoon naps. Fixed obligations (work, school, play, children's bedtime) start a few seeded minutes apart per person; a household still shares its meal times. Guards linger at patrol stops (`patrol_dwell_*`) and residents run from danger.
 
@@ -58,6 +66,14 @@ Residents at work occasionally take a one-cell step (`fidget_*`). Meals, lessons
 Idle residents notice Den once per approach when they have a clear line of sight. During leisure, a friend may take a step toward him and a wary resident may step back. The normal crowd rules still let residents yield to passing traffic.
 
 Wake context includes its cause and expires after five game minutes, 30 real seconds, or leaving the room. Waking does not imply morning. Door transitions update indoor/outdoor lighting immediately, using the current clock.
+
+## Personal projects, households and weather
+
+`ResidentAmbitions` tracks actual time spent working, studying, patrolling or getting to know neighbors. After 480 game minutes of practice, the resident can use free time for a twelve-minute outing to complete a milestone. The market, green and square provide different destinations. Finishing a milestone can earn a small premium from the treasury. Preparation survives interruptions and saving. Fixed duties and urgent tasks still take precedence.
+
+Merchants and households share the `TownEconomy` market. Raw harvests settle before processing and baking. Low stock raises prices, and a surplus lowers them. A rotating adult shopper can buy food and put it in the household pantry. Actual arrival triggers the purchase. Settlement uses stored portions first and rotates which family has first access to scarce goods. A trusted neighbor with spare food may give a portion when the two residents meet. The economy models NPC transactions, with no player inventory purchases.
+
+A season lasts seven game days. `TownClimate` derives a weather front every four game hours from the map seed and clock. Rain and snow interrupt outdoor leisure and outdoor trades at the next planning decision. Lessons and patrols continue. Cold weather adds scarves, night travelers carry lanterns and outdoor precipitation uses native pixels. In winter families also buy firewood. A household that lacks food or winter fuel may have an ill member the next day. They rest while an available adult can fetch medicine at the market.
 
 ## Social decisions and knowledge
 
@@ -69,6 +85,10 @@ Without a specific person in mind, sociability and the need for company determin
 
 On the social tick, `TownEncounters.mingle` rotates who gets the first invitation. Each initiator ranks visible neighbors by relationship, distance and interest in seeing someone new. Fear and grief draw people toward familiar faces. A recent conversation reduces the urge to repeat it, with the effect fading over three game hours. A resident can avoid an encounter if either participant distrusts or fears the other. The usual invitation and conversation checks still apply.
 
+`TownBonds` updates once per pair per day after a delivered ordinary conversation. Shared history can lead to friendship, arguments, reconciliation and courtship between unrelated, unattached adults. Gossip follows its own trust rules. Friends can arrange to meet in the square the following afternoon. The player can also ask to meet tomorrow. Arrive between 17:15 and 18:00 in sight of the resident. They can only hold a missed promise against the player if they actually waited.
+
+The optional model backend exposes the following routes.
+
 | Endpoint | Decision |
 | --- | --- |
 | `POST /v2/cognition/select-goal` | Supplied activity choice and duration (`TownLife._choose_activity`) |
@@ -79,7 +99,7 @@ On the social tick, `TownEncounters.mingle` rotates who gets the first invitatio
 
 The routes, tickets, outcomes and the retired v1 `/life/*` routes are described in [the cognition architecture](npc_cognition_architecture.md#decision-service-and-routes).
 
-Conversations require proximity, line of sight, availability and individual cooldowns. At most three pairs converse concurrently. The listener gets a turn after a greeting. Resting residents do not initiate these encounters. Injury, death, player dialogue, separation and a session deadline invalidate pending results and release both actors. Model refusal or service failure never fabricates a conversation or new information. When the social judgment itself is unavailable, neighbors who met still stop and face each other for a few seconds (`greeting_min_seconds`..`greeting_max_seconds`, outcome `greeted_without_provider`): no words, memory, rumor or relationship change, only a small easing of each one's social need (`greeting_social_relief`), so an offline town does not drift into permanent loneliness.
+Conversations require proximity, line of sight, availability and individual cooldowns. At most three pairs converse concurrently. The listener gets a turn after a greeting. Resting residents do not initiate these encounters. Injury, death, player dialogue, separation and a session deadline invalidate pending results and release both actors. Model refusal or service failure never fabricates a conversation or new information. When the social judgment itself is unavailable, neighbors who met still stop and face each other for a few seconds (`greeting_min_seconds`..`greeting_max_seconds`, outcome `greeted_without_provider`): no words, memory, rumor or relationship change, only a small easing of each one's social need (`greeting_social_relief`), if even the local judgment is unavailable.
 
 Audible exchanges generate speech bubbles when Den is nearby. Offscreen exchanges use the same social and listener decisions but omit dialogue generation. For an audible rumor, successful speech must precede the knowledge transfer. Speech stays direct, uses ASCII quote normalization, and follows the existing dialogue style rules. Bubbles fit their text up to `maximum_width`, wrap vertically and use the theme font at its native size; neither text nor its parent is scaled to fit.
 
@@ -97,7 +117,7 @@ With the game stopped, `tools/reset_npc_world.gd -- --confirm --keep-region` res
 
 In Godot's Remote Inspector, select a resident and inspect **Town Life** (`runtime_life`): current activity and place, destination, personality, known townspeople, recent social exchanges, rumors and routine context. **Runtime Memory** shows admitted memories and recent dialogue. **Cognition** shows the current task, claims, goal scores, request outcomes, decision trace, commitments and pending evidence; use it first for a resident that appears stuck (see [the stuck-resident recipe](npc_cognition_architecture.md#recipe-inspect-a-stuck-resident)). Runtime diagnostics are removed from model context.
 
-Restart the backend after changing its routes. An outdated server answers `404` or `409 protocol_mismatch` to the v2 routes; residents then keep their own priorities and no social speech is generated.
+Restart the optional backend after changing its routes. The game uses local decisions during a transport outage.
 
 ## Validation
 

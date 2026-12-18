@@ -194,7 +194,7 @@ func respond_to_player(context: NpcTaskContext, toward: Vector2) -> void:
 # Independent of travel to the venue, all local movement belongs to this task. A meal,
 # a lesson or a stool in the common room is a reason to stay put.
 func _seated() -> bool:
-	return params.activity in ["meal", "school"] or params.place == "tavern"
+	return params.activity in ["meal", "school", "indoors"] or params.place == "tavern"
 
 func _outing() -> bool:
 	return params.space == "outdoors" and params.activity in ["walk", "play"]

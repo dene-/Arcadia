@@ -2,7 +2,9 @@
 
 How a resident perceives, remembers, decides and acts, who owns each piece of that state, and how to extend or debug it. The design rationale and milestone history live in [the cognition plan](plans/2026-09-21-npc-cognition-architecture.md); this page describes the code as it stands. Related pages: [perception and reactions](npc_perception.md), [memory and dialogue](npc_memory.md), [town life](town_life.md), [testing](godot_testing.md), [dialog server](../tools/server/README.md).
 
-The rule that shapes everything: the backend (Jev for judgments, the dialogue model for words) only answers typed questions. It never applies a relationship change, memory, goal or movement. Godot validates each answer, applies it through one owner, and discards it when the world moved on while it was in flight.
+`NpcCognition` installs `NpcLocalPolicy` by default. It answers the same typed questions in process, without opening a network transport. Setting `ARCADIA_AI=1` before launch opts into model requests through `DialogBackendClient`. A transport failure starts a 30-second cooldown. Local menu replies stay local throughout that conversation. A failed free-text turn cannot create a local memory or trigger a surrender.
+
+The optional backend (Jev for judgments, the dialogue model for words) only answers typed questions. It never applies a relationship change, memory, goal or movement. Godot validates each answer, applies it through one owner, and discards it when the world moved on while it was in flight.
 
 ## Ownership
 
