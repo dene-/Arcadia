@@ -160,7 +160,7 @@ func _update_mix(delta: float) -> void:
 		var hour := posmod(floori(save.life.minute / 60), 24)
 		if _clock != hour and _clock >= 0 and hour in [6, 12, 18] \
 				and listener.world_space == &"outdoors":
-			at("bell", RegionLayout.TOWN_PLACES.square, &"World", -19)
+			at("bell", area.layout.town.square, &"World", -19)
 		_clock = hour
 	var chase := false
 	var vendors := false
@@ -183,7 +183,7 @@ func _update_mix(delta: float) -> void:
 			area.crowd += 1
 	_pursuit = _pursuit + delta if chase else 0.0
 	if area.trading != vendors and listener.world_space == &"outdoors":
-		at("bag", RegionLayout.TOWN_PLACES.market, &"World", -17)
+		at("bag", area.layout.town.market, &"World", -17)
 	area.trading = vendors
 	var point := listener.global_position
 	var space := listener.world_space
@@ -226,7 +226,7 @@ func _exterior(delta: float, point: Vector2, wanted: Dictionary) -> void:
 		var river_x := (area.layout.river_left_at(cell.y) + 4) * 8.0
 		_pan(&"water", river_x - point.x)
 	if wanted.has("mill"):
-		_pan(&"mill", Soundscape.MILL.x - point.x)
+		_pan(&"mill", area.mill_position().x - point.x)
 	_wildlife -= delta
 	if _wildlife > 0 or _danger > 0 or _battle > 0:
 		return
@@ -244,11 +244,10 @@ func _exterior(delta: float, point: Vector2, wanted: Dictionary) -> void:
 		_wildlife *= .55
 	var origin := point + Vector2.from_angle(random.randf()*TAU)*random.randf_range(38, 134)
 	if cue in ["song", "owl"]:
-		# Anchor a call to a nearby treetop when the generated forest is in range.
+		# Anchor a call to a nearby treetop when the forest is in range.
 		var best := 48.0 * 48.0
 		var perch := origin
-		for tree: Dictionary in RegionLayout.SCENERY.trees:
-			var spot := Vector2(tree.cell * 8)
+		for spot: Vector2 in area.layout.treetops:
 			var distance := spot.distance_squared_to(origin)
 			if distance < best:
 				best = distance

@@ -8,6 +8,7 @@ signal player_space_changed
 signal door_crossed(actor: BaseActor, previous: StringName, point: Vector2)
 
 var seed_value: int
+var entrances: Dictionary[String, Vector2] = {}
 var rooms: Dictionary[StringName, NpcInterior] = {}
 var outdoors: TownNavigation
 var _journeys: Dictionary = {}
@@ -35,7 +36,7 @@ func _ready() -> void:
 			room.space_label = surname + "'s home and shop"
 		var label: String = "Enter " + (room.space_label if home.job == "cooker" \
 			else surname + " household")
-		_add_room(room, home.job, StringName("home:" + founder), index, home.cell, label)
+		_add_room(room, home.job, StringName("home:" + founder), index, label)
 	for index: int in range(RegionLayout.PUBLIC_BUILDINGS.size()):
 		var building: Dictionary = RegionLayout.PUBLIC_BUILDINGS[index]
 		var room := NpcInterior.new()
@@ -43,22 +44,26 @@ func _ready() -> void:
 		room.space_label = building.label
 		room.exit_label = "Leave " + String(building.label)
 		_add_room(room, building.id, StringName(building.id), RegionLayout.HOMES.size() + index,
-			building.cell, "Enter " + String(building.label))
+			"Enter " + String(building.label))
 
 # One room per building, far from the region, with an exterior door at the building's door cell.
-func _add_room(room: NpcInterior, job: String, space: StringName, index: int, cell: Vector2i,
+func _add_room(room: NpcInterior, job: String, space: StringName, index: int,
 		label: String) -> void:
 	room.name = job.capitalize() + "Interior"
 	room.job = job
 	room.space = space
 	room.seed_value = seed_value
 	room.position = Vector2(4096 + index * 512, 4096)
-	room.outside = Vector2(cell * 8) + Vector2(0, 6)
+	var foot: Vector2 = entrances.get(job, Vector2.ZERO)
+	room.outside = foot + Vector2(0, 6)
 	add_child(room)
 	rooms[space] = room
+	if not entrances.has(job):
+		push_error("Missing exterior building for %s" % job)
+		return
 	var door := BuildingDoor.new()
 	door.name = job.capitalize() + "Door"
-	door.position = Vector2(cell * 8) + Vector2(0, 4)
+	door.position = foot + Vector2(0, 4)
 	door.label = label
 	add_child(door)
 	door.used.connect(func(player: BasePlayer) -> void: move_player(player, space))

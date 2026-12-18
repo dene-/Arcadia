@@ -35,6 +35,7 @@ func _ready() -> void:
 	if town_life_enabled:
 		var buildings := TownBuildings.new()
 		buildings.name = "Buildings"
+		buildings.entrances = layout.entrances
 		buildings.seed_value = cognition.save_game.region_seed
 		region.add_child(buildings)
 		var life := TownLife.new()
@@ -43,7 +44,6 @@ func _ready() -> void:
 	var player: Node2D = get_node("BasePlayer")
 	player.world_space = &"outdoors"
 	player.world_space_label = "Rekala"
-	player.position = RegionLayout.PLAYER_SPAWN
 	player.reset_physics_interpolation()
 	var discovery := preload("res://game/world/region/wilderness_discovery.gd").new()
 	discovery.name = "Discovery"

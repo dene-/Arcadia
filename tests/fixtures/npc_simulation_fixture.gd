@@ -10,7 +10,7 @@ const GUARD_ENDPOINT: String = "http://127.0.0.1:1"
 
 static var _counter: int = 0
 
-## Set before setup() to choose another map seed.
+## Set before setup() to choose another population and weather seed.
 var region_seed: int = 274415
 var tree: SceneTree
 var backend: FakeService
@@ -52,8 +52,18 @@ func save_game() -> NpcWorldSave:
 	return _cognition.save_game
 
 ## Awaitable. Returns null (and records a problem) if the town never finished initializing.
-func load_world() -> Node:
+func load_world(extra_residents: Dictionary[String, String] = {}) -> Node:
 	world = (load(WORLD_SCENE) as PackedScene).instantiate()
+	# Synthetic people have no authored placements. Give them a test-only marker
+	# beside their template without changing the shipped population or map.
+	var residents := world.get_node("Region/Residents")
+	for id: String in extra_residents:
+		var template := residents.get_node(extra_residents[id].to_pascal_case()) as Node2D
+		var placement: RegionLayout.ActorPlacement = load(template.scene_file_path).instantiate()
+		placement.name = id.to_pascal_case()
+		placement.resident_id = id
+		placement.position = template.position + Vector2(0, 12)
+		residents.add_child(placement)
 	tree.root.add_child(world)
 	tree.current_scene = world
 	life = world.get_node("Region/TownLife")

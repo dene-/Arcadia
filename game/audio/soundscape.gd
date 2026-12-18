@@ -9,6 +9,14 @@ var sky: Dictionary = {"season": "spring", "night": false, "weather": "clear"}
 var trading := false
 var crowd := 0
 
+func mill_position() -> Vector2:
+	if layout != null and not layout.mills.is_empty():
+		return layout.mills[0].global_position
+	return MILL
+
+func _market() -> Vector2:
+	return layout.town.market if layout != null else RegionLayout.TOWN_PLACES.market
+
 func room_for(space: StringName) -> NpcInterior:
 	if buildings == null:
 		return null
@@ -58,7 +66,7 @@ func theme(point: Vector2, space: StringName) -> String:
 			and not RegionLayout.TOWN.has_point(cell):
 		return sky.season
 	if RegionLayout.TOWN.has_point(cell):
-		if trading and point.distance_to(RegionLayout.TOWN_PLACES.market) < 70:
+		if trading and point.distance_to(_market()) < 70:
 			return "market"
 		return "lanterns" if sky.night else "rekala"
 	if layout != null:
@@ -90,14 +98,14 @@ func ambience(point: Vector2, space: StringName) -> Dictionary:
 	var bank := _river_distance(cell)
 	if bank < 17:
 		layers.water = -17 - bank * 1.4
-	var mill := point.distance_to(MILL)
+	var mill := point.distance_to(mill_position())
 	if mill < 140:
 		layers.mill = -19 - mill * 0.15
 	if layout != null and layout.is_swamp(cell):
 		layers.bog = -23
 	elif not RegionLayout.TOWN.has_point(cell):
 		layers.forest = -26 if sky.season != "autumn" else -21
-	if crowd >= 4 and trading and point.distance_to(RegionLayout.TOWN_PLACES.market) < 100:
+	if crowd >= 4 and trading and point.distance_to(_market()) < 100:
 		layers.crowd = -28
 	layers.wind = -27
 	match sky.weather:

@@ -3,7 +3,8 @@ extends "res://tests/test_case.gd"
 func test_surface_precedence_and_weather() -> void:
 	var area := Soundscape.new()
 	area.layout = RegionLayout.new()
-	var bridge := Vector2(RegionLayout.BRIDGES[4] * 8, 32)
+	var bridge := Vector2(62 * 8, 32)
+	area.layout.bridges.append(Rect2i(62, 3, 9, 3))
 	area.sky.weather = "downpour"
 	assert_eq(area.surface(bridge, &"outdoors"), "bridge")
 	assert_eq(area.surface(Vector2.ZERO, &"outdoors"), "mud")

@@ -129,7 +129,7 @@ size_flags_horizontal = 8
 text = "Cancel"
 
 [node name="BasePlayer" parent="." unique_id=1263011969 instance=ExtResource("2_5m4im")]
-position = Vector2(-112, 48)
+position = Vector2(-112, 24)
 player_data = SubResource("Resource_player_data")
 
 [node name="InteractionPrompt" type="CanvasLayer" parent="." unique_id=2026934856]

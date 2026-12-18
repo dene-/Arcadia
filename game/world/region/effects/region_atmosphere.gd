@@ -22,6 +22,7 @@ var _grade := ShaderMaterial.new()
 var _outdoor_layer: CanvasLayer
 var _season: int = -1
 var canopy := ShaderMaterial.new()
+var woodland := ShaderMaterial.new()
 var grasses := ShaderMaterial.new()
 var crops := ShaderMaterial.new()
 var _sun_shadows := CanvasGroup.new()
@@ -50,6 +51,7 @@ func _init() -> void:
 	plants.set_shader_parameter("plant", true)
 	exposed.shader = PROPS
 	canopy.shader = CANOPY
+	woodland.shader = preload("res://game/world/region/effects/woodland.gdshader")
 	grasses.shader = WIND
 	grasses.set_shader_parameter("amplitude", 0.95)
 	crops.shader = WIND
@@ -92,7 +94,8 @@ func set_minute(value: float, room: InteriorLighting = null, weather: String = "
 		return
 	if season != _season:
 		_season = season
-		for surface: ShaderMaterial in [ground, canopy, grasses, crops, buildings, plants, exposed, _grade]:
+		for surface: ShaderMaterial in [ground, canopy, woodland, grasses, crops,
+				buildings, plants, exposed, _grade]:
 			surface.set_shader_parameter("season", season)
 	_minute = minute
 	_weather = weather
@@ -170,13 +173,44 @@ func lamp_texture(diameter: int) -> Texture2D:
 		_cookies[diameter] = pixel_falloff(Vector2i.ONE * diameter, 5)
 	return _cookies[diameter]
 
+func paint_shadows(trees: TileMapLayer, fences: TileMapLayer,
+		props: Array[TileMapLayer]) -> void:
+	_tile_effects(trees, false)
+	for layer: TileMapLayer in props:
+		_tile_effects(layer, true)
+	for cell: Vector2i in fences.get_used_cells():
+		contact(to_local(fences.to_global(fences.map_to_local(cell))) + Vector2(0, 4), Vector2(7, 3))
+
+func _tile_effects(layer: TileMapLayer, props: bool) -> void:
+	var mask := preload("res://game/world/region/effects/tile_shadows.gd").new()
+	mask.layer = layer
+	mask.material = _shade
+	_sun_shadows.add_child(mask)
+	for cell: Vector2i in layer.get_used_cells():
+		var data := layer.get_cell_tile_data(cell)
+		if data == null:
+			continue
+		var foot := to_local(layer.to_global(layer.map_to_local(cell)))
+		if props:
+			foot += Vector2(data.get_custom_data("anchor"))
+			match data.get_custom_data("kind"):
+				"furnace": lamp(foot - Vector2(0, 5), 38.0)
+				"lantern": lamp(foot - Vector2(0, 15), 48.0)
+		if data.get_collision_polygons_count(0) == 0:
+			continue
+		var points := data.get_collision_polygon_points(0, 0)
+		var footprint := Rect2(points[0], Vector2.ZERO)
+		for point: Vector2 in points:
+			footprint = footprint.expand(point)
+		contact(foot, footprint.size)
+
 func windmill(mill: AnimatedSprite2D) -> void:
-	contact(mill.position, Vector2(36, 16))
+	contact(to_local(mill.global_position), Vector2(36, 16))
 	var shadow := AnimatedSprite2D.new()
 	shadow.sprite_frames = mill.sprite_frames
 	shadow.centered = false
 	shadow.offset = mill.offset
-	shadow.position = mill.position
+	shadow.position = to_local(mill.global_position)
 	shadow.material = _shade
 	_sun_shadows.add_child(shadow)
 	shadow.play()
@@ -187,14 +221,14 @@ func windows(house: Sprite2D) -> void:
 	var glow := _silhouette(house)
 	glow.material = _panes
 	house.add_child(glow)
-	lamp(house.position + Vector2(0, -6), 52.0)
+	lamp(to_local(house.global_position) + Vector2(0, -6), 52.0)
 
 ## The projection pivots at the sprite foot, never at the centre of its atlas cell.
 func cast(item: Sprite2D, footprint: Vector2) -> void:
-	contact(item.position, footprint)
+	contact(to_local(item.global_position), footprint)
 	var shadow := _silhouette(item)
 	shadow.material = _shade
-	shadow.position = item.position
+	shadow.position = to_local(item.global_position)
 	_sun_shadows.add_child(shadow)
 	# Keep long projections visible even when the source has left the camera.
 	var extent := shadow.region_rect.size

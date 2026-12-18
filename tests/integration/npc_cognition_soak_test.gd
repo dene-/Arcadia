@@ -215,8 +215,8 @@ func _start(residents: int) -> bool:
 	_cognition.events.clock = simulated
 	_cognition.saves.clock = simulated
 	_save().life.minute = START_MINUTE
-	_add_synthetic_residents(residents)
-	await _sim.load_world()
+	var placements := _add_synthetic_residents(residents)
+	await _sim.load_world(placements)
 	_check(_sim.problems.is_empty(), "[%s] Fixture problems: %s" % [_label, _sim.problems])
 	if not _sim.problems.is_empty():
 		await _finish()
@@ -237,7 +237,8 @@ func _finish() -> void:
 	_cognition.events.clock = real
 	_cognition.saves.clock = real
 
-func _add_synthetic_residents(target: int) -> void:
+func _add_synthetic_residents(target: int) -> Dictionary[String, String]:
+	var placements: Dictionary[String, String] = {}
 	var population: TownPopulation = _save().population
 	population.ensure_population(_save().region_seed)
 	var templates: Array[String] = []
@@ -254,7 +255,9 @@ func _add_synthetic_residents(target: int) -> void:
 		clone.kin = {}
 		clone.appearance = NpcRoutinePlan.random_for(_save().region_seed, id + ":looks").randi_range(0, 65535)
 		population.people[id] = clone
+		placements[id] = source.id
 		serial += 1
+	return placements
 
 func _swap_encounters() -> void:
 	var old: TownEncounters = _sim.life.encounters

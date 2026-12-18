@@ -15,11 +15,11 @@ Look for paired golden flowers along the edge of a road. The first trail starts 
 
 Each chest heals the player and grants one heart shard. Every four shards permanently add one maximum health point in this world. Save revision 4 adds the list of claimed IDs at `world.treasures`. Existing worlds start with an empty list. A failed write leaves the reward unclaimed. Unfinished puzzles and undefeated encounters restart with the scene.
 
-`RegionLayout._frontier` defines outlying sites and secret locations. Keep treasure IDs stable. `wilderness_discovery.gd` manages location labels, clues and the trail flowers. `wilderness_treasure.gd` owns the interactive objects and resolves rewards through the save coordinator. Run `tools/world/check_region.gd` to test navigation and interactions, including the wrong sequence, guard deaths, dial hints, four health upgrades and a save reload.
+The Sites and Treasures markers in `region.tscn` define the landmarks and caches. Keep treasure IDs stable. `wilderness_discovery.gd` manages location labels, clues and the trail flowers. `wilderness_treasure.gd` owns the interactive objects and resolves rewards through the save coordinator. Run `tools/world/check_region.gd` to test navigation and interactions, including the wrong sequence, guard deaths, dial hints, four health upgrades and a save reload.
 
 ## Wilderness quest targets
 
-`RegionLayout._init()` builds `layout.sites` before actors spawn. Each entry has a stable ID, display title, theme, center, objective anchors and guard roster. For example, a future quest can send the player to search Lost Choir using these lookups.
+`RegionLayout.bind()` builds `layout.sites` before actors spawn. Each entry has a stable ID, display title, theme, center, objective anchors and guard roster. For example, a future quest can send the player to search Lost Choir using these lookups.
 
 ```gdscript
 var site: RegionLayout.Site = layout.sites[&"lost_choir"]
@@ -52,34 +52,59 @@ Keep their ZIPs in one directory, then run:
 
 The importer copies selected original sheets to ignored `assets/art/world_packs/`. No account tokens or purchase URLs are needed or stored. The world displays a setup message if required sheets are unavailable. Import the packs before exporting a playable build. Preserve the downloaded license files; their terms require credit and a project link to the creator upon completion. See [credits](../CREDITS.md).
 
-## Editing and extension
+## Editing the region in Godot 4.7
 
-- Open `game/world/scenes/region.tscn` to paint Ground, Paths, Cobbles, WetGrass, River and GroundDetails. Save the scene to update every instance. The World scene also exposes these children for local overrides. Use one editing location per layer because an override stores the entire layer.
-- `game/world/region/region_layout.gd` holds landmarks, encounter rosters and bridge locations. Surface queries read the painted layers. `game/resources/world/rekala_scenery.tres` stores trees, details, props and ground cover in eight-pixel cells.
-- The River tileset carries water collision. Use the walkable alternative under the three rows of each bridge deck. If moving a crossing, also move its entry in `RegionLayout.BRIDGES` and restore solid water under the old deck.
-- `region_town.gd` places buildings, trade signs, yards, stalls and residents. Kitchen plots have gates, while the grain strips follow the slope in the open. Roads cut gaps in the fences. Keep household doors clear for interior transitions and NPC spawns.
-- `region_art.gd`: cached atlas textures and the named prop catalog (`PROPS`: sheet, region, collision footprint; `GROUND_COVER`: sheet, region). Every region is whole 8 px cells around one complete sprite; footprints are in sprite-local pixels and art and collision share the footprint's bottom-centre as their origin. `prop()` registers outdoor silhouettes with the atmosphere and can mirror a prop around its footprint. Standalone props use the pack's supplied shadows. Trees sort at their feet and collide at their trunks; the windmill uses a polygon matching its base. Ground cover draws below actors and never collides.
-- `rekala_region.gd` adds bridges, scenery, actors, lighting and gameplay services under the existing Region node when the world opens. Reopen World to refresh those placements after changing the map.
-- `game/world/life/town_cemetery.gd` owns the reserved grave plots, headstones and name labels. Keep the six columns of plots accessible from the east gate.
+Open `res://game/world/scenes/region.tscn` for map edits. Save it and run World (F5) to play. Running Region alone shows a static cast without reading the player save. World instances Region with editable children. A tile layer override in World stores an entire copy of that layer and can mask later edits to Region.
+
+### Paint repeated scenery
+
+Select a TileMapLayer, open the TileMap panel and paint or erase with its atlas palette. Use the selection tool to move an area. The grid is eight pixels. Godot recommends [separate tile layers](https://docs.godotengine.org/en/4.7/tutorials/2d/using_tilemaps.html#multiple-tilemaplayers-and-settings) for overlapping art. [Scene tiles](https://docs.godotengine.org/en/4.7/tutorials/2d/using_tilesets.html#using-a-collection-of-scenes) still instantiate every object.
+
+| Layer | Contents |
+| --- | --- |
+| Ground, Paths, Cobbles, WetGrass, River | Base terrain, roads, soil, paved areas and water |
+| GroundDetails, Plants, Debris | Grass, flowers, loose stones and small ground details |
+| Overgrowth, Accents | Additional decorations sharing a cell with other plants |
+| Crops | Planted beds |
+| Fences | Posts, rails and corners with collision. Choose the joint that matches the adjacent rails. |
+| Props | Pillars, menhirs, mossy boulders, furnaces, anvils, buckets, racks and shop signs |
+| OutdoorProps | Boulders, crates, firewood, sawhorses, logs, lanterns and outdoor furniture with seasonal shading |
+| PottedPlants | Pots with seasonal plant shading |
+| Outbuildings | Non-enterable barns, sheds and stores |
+| Woodland | Forest trees with trunk collisions. The cell marks the trunk foot. Trees sort with actors. |
+
+The four static prop layers share `game/resources/world/props_tileset.tres`. Pick the atlas in the TileMap palette, then select the whole prop. The base tile sits on the cell baseline. Alternatives preserve off-grid placements and mirrors. Keep each tile’s `anchor`, texture origin, Y sort origin and collision shape aligned. Shadows use the footprint. Furnace and lantern lights follow the painted tile's `kind` and anchor at game start.
+
+The two banks of the river have walkable edges. Center water blocks movement. Place bridge scenes on the eight-pixel grid. Their origin sits two cells west and two cells north of the first bank cell on the deck centerline. World opens the three deck rows and restores collision at the old location when loading.
+
+### Place individual objects
+
+Use the 2D Select tool to move an instance or drag a scene from `res://game/world/scenes/objects/` into Region. Choose an appropriate Node2D folder for the instance. The folders are organizational and use Y sorting. Individual trees and buildings carry their own collision children. Use the sprite foot as the placement anchor.
+
+- **Houses** contains the school, shops, homes and working windmill. Move the root to move its door and interior exit. Leave Building ID blank for a decorative copy. Keep one instance per existing household ID and one school. A new interior requires a room definition. Shop signs, yard furniture and resident spawns move independently.
+- **Residents** contains individual `resident.tscn` instances. Move the sprite to change its initial spawn. A saved resident position, death or active routine can change where the resident appears in play. Leave Resident ID empty for an independent visitor. Make Visitor Data unique before customizing one visitor. A named resident needs one unique ID in the town population.
+- **Enemies** contains species scenes. Site ID and Slot identify a specific guard. Leave both empty for a roaming enemy. Keep quest assignments unique.
+- **Trees** contains town trees and special specimens. Use a scene here for precise placement or a custom tint. Erase any Woodland tile at the same spot first to avoid a second trunk.
+- **Market** contains the staffed market counters. Keep one counter per Stall Index so vendor and customer positions follow the correct counter.
+- **Sites**, **Treasures** and **TownPlaces** hold movable Marker2D nodes. Preserve their metadata IDs. Sites and treasure locations snap to the nearest cell when loaded. A treasure's trail start is a cell coordinate.
+- Move BasePlayer in `world.tscn` to change the player start. The inventory and HUD appear during play.
+
+The local art sheets are resolved by `pack_atlas.gd` and `map_object.gd`. Keep the local packs out of version control. The editor uses sprite placements without running AI. At game start, `rekala_region.gd` reads the placed transforms and creates live actors, lights and shadows. `world.gd` starts navigation, interiors, town life, discovery and audio. The cemetery reserves six columns of graves. Leave room for funeral routes inside the fence.
 
 ### Village artwork
 
 The original village atlases live in `assets/art/tilesets/towns/`. The pack still supplies the forest and orchard trees, well, windmill, tools and shop signs.
 
-- `rekala.png` contains 18 building exteriors in three rows of six 96 × 72 frames. Each building's zero-based `art` slot selects a frame. Its bottom centre sits on the door, and its collision width is `40 + 8 × extra` pixels. Below the exteriors are the stalls, props, crops, fences and shadows. Rail tiles start at pixel (0, 248) and use the four connection bits in `RegionArt.fence`. The original modular cottage patterns remain available separately in `game/resources/world/`.
+- `rekala.png` contains 18 building exteriors in three rows of six 96 × 72 frames. Building scenes and outbuilding tiles each select their frame and collision shape. Its bottom centre sits on the door. Below the exteriors are the stalls, props, crops, fences and shadows. Rail tiles start at pixel (0, 248) and use four connection bits for the adjacent rails. The original modular cottage patterns remain available separately in `game/resources/world/`.
 - `lanes.png` uses 12 columns of 8 × 8 cells. Dirt, cobbles and soil begin at rows 0, 5 and 10. Each surface has four rows of edge tiles and one row of interior variants. Grass fills row 15. Paths extend under cobbles to avoid grass seams at the market.
 - `undergrowth.png` adds ground detail below the moving plants and shadows. Rows 0–9 have eight variants per surface, rows 10–13 contain 16 px flower and fern patches, and row 14 is for the market.
 - `homesteads.png` supplies room framing, floors, textiles, windows, hearths and furniture. The renderer combines these with the pack’s trade equipment, plants, pictures and smaller props. Interior art uses the same bottom-centre pivot as the village exteriors.
 
-Both Region and World show the town, forest and static NPC and enemy sprites in the editor without AI, provider calls or access to the player save. The World HUD and inventory appear only during gameplay. Running Region alone opens a scenery preview. Runtime enemies are named `Enemy00`, `Enemy01`, etc. beneath `World/Region` in the Remote tree.
-
-Homes and the school have interiors. Barns and stores are exterior scenery.
-
-### Pixel grid and lighting
+## Pixel grid and lighting
 
 **All visuals must follow the game pixel grid.** A terrain tile measures eight game pixels per side. At integer zoom, each source pixel covers a solid square of display pixels. This also applies to the edges of shadows, lamp falloff, wind displacement, particles and their halos. Use nearest sampling and whole game pixels for drawn effects. Keep camera interpolation independent of this artwork rule.
 
-Use **Preview Hour** on the Region node to inspect the light at different times without changing a save. In game, `TownLife` passes the saved clock and the active room’s lighting to `Region/Atmosphere`. Entering a room switches to its daylight or night tint and hides outdoor lights and particles. Leaving stops its firelight animation and restores the outdoor sky immediately. The HUD has its own canvas layer.
+Use **Preview Hour** on the Region node to inspect the ambient tint. Check moving shadows and local lamps in play. In game, `TownLife` passes the saved clock and the active room’s lighting to `Region/Atmosphere`. Entering a room switches to its daylight or night tint and hides outdoor lights and particles. Leaving stops its firelight animation and restores the outdoor sky immediately. The HUD has its own canvas layer.
 
 - `game/world/region/effects/region_atmosphere.gd` shares materials within one region, caches stepped contact shadows by footprint and adds warm local lights to homes, lanterns and the forge.
 - `interior_lighting.gd` uses each room’s window and partition coordinates to clip the sunlight. `sunbeam.gdshader` draws a pane pattern on the floor and a fainter shaft with drifting dust above the furniture. Both passes sample whole game pixels and follow the outdoor sun.

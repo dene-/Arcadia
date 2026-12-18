@@ -1,0 +1,22 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://game/world/region/map_object.gd" id="1_script"]
+
+[sub_resource type="RectangleShape2D" id="Base"]
+size = Vector2(15, 8)
+
+[node name="Willow" type="Sprite2D"]
+centered = false
+offset = Vector2(-23, -46)
+region_enabled = true
+region_rect = Rect2(104, 120, 40, 48)
+script = ExtResource("1_script")
+sheet = "Minifantasy_MurkySwampProps.png"
+surface = "canopy"
+
+[node name="Base" type="StaticBody2D" parent="."]
+position = Vector2(0, -4)
+collision_mask = 0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Base"]
+shape = SubResource("Base")

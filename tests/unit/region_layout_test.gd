@@ -42,11 +42,13 @@ func test_painted_cells_survive_binding_and_edits_change_surface_queries() -> vo
 
 func test_fixed_forest_and_guards_keep_encounters_clear() -> void:
 	assert_eq(region.get_node("Ground").get_used_rect(), RegionLayout.BOUNDS)
-	assert_true(RegionLayout.SCENERY.trees.size() > 2000)
+	assert_true(layout.treetops.size() > 2000)
 	assert_eq(layout.enemies.size(), 86)
-	for tree: Dictionary in RegionLayout.SCENERY.trees:
-		assert_true(RegionLayout.BOUNDS.has_point(tree.cell))
-		assert_false(layout.is_water(tree.cell) or layout.is_road(tree.cell))
+	for foot: Vector2 in layout.treetops:
+		var cell := Vector2i(foot / 8.0)
+		assert_true(RegionLayout.BOUNDS.has_point(cell))
+		if not RegionLayout.TOWN.has_point(cell):
+			assert_false(layout.is_water(cell) or layout.is_road(cell))
 	for spawn: Dictionary in layout.enemies:
 		assert_false(RegionLayout.TOWN.grow(8).has_point(spawn.cell))
 		assert_false(layout.is_water(spawn.cell))
@@ -83,28 +85,33 @@ func test_cottage_patterns_reference_real_tiles_and_visible_alternatives() -> vo
 			assert_true(source.has_alternative_tile(coords, pattern.get_cell_alternative_tile(cell)))
 
 func test_buildings_have_distinct_complete_frontages_at_their_collision_width() -> void:
-	var town := RegionTown.new()
 	var image: Image = RegionArt.REKALA.get_image()
-	var slots: Array[int] = []
-	var buildings := RegionLayout.HOMES + RegionLayout.PUBLIC_BUILDINGS + RegionLayout.OUTBUILDINGS
-	for building: Dictionary in buildings:
-		var parent := Node2D.new()
-		town._building(parent, building, "House")
-		var house: Sprite2D = parent.get_node("House")
-		assert_false(slots.has(building.art))
-		slots.append(building.art)
-		assert_eq(house.position, Vector2(building.cell * 8))
-		var frame := Rect2i(house.region_rect)
+	var slots: Array[Vector2] = []
+	var walls: Dictionary[Rect2, int] = {}
+	for house: RegionLayout.ObjectScene in layout.objects:
+		if house.surface != "buildings":
+			continue
+		assert_false(slots.has(house.region_rect.position))
+		slots.append(house.region_rect.position)
+		walls[house.region_rect] = int(house.get_node("Base/CollisionShape2D").shape.size.x / 2)
+	var barns: TileMapLayer = region.get_node("Outbuildings")
+	for cell: Vector2i in barns.get_used_cells():
+		var source: TileSetAtlasSource = barns.tile_set.get_source(barns.get_cell_source_id(cell))
+		var crop := source.get_tile_texture_region(barns.get_cell_atlas_coords(cell))
+		var points := barns.get_cell_tile_data(cell).get_collision_polygon_points(0, 0)
+		walls[Rect2(crop)] = int((points[1].x - points[0].x) / 2)
+	for rect: Rect2 in walls:
+		var frame := Rect2i(rect)
 		assert_true(Rect2i(Vector2i.ZERO, image.get_size()).encloses(frame))
-		var half_width: int = 20 + building.extra * 4
+		var half_width := walls[rect]
 		for y: int in range(-32, 0):
 			# Hipped roofs narrow towards the ridge, above the full-width wall.
 			var inset: int = 6 if y < -20 else 0
 			for x: int in range(-half_width + inset, half_width - inset):
-				var pixel := frame.position - Vector2i(house.offset) + Vector2i(x, y)
+				var pixel := frame.position + Vector2i(48, 72) + Vector2i(x, y)
 				assert_eq(image.get_pixelv(pixel).a, 1.0,
-					"Gap in building %s at %s" % [building.cell, pixel])
-		parent.free()
+					"Gap in building %s at %s" % [frame, pixel])
+	assert_eq(walls.size(), 18)
 
 func test_tilled_beds_leave_streets_and_market_clear() -> void:
 	for bed: Rect2i in [RegionTown.FIELD] + RegionTown.GARDENS:
@@ -115,29 +122,21 @@ func test_tilled_beds_leave_streets_and_market_clear() -> void:
 					"Planted over a street at %s" % cell)
 
 
-func test_fence_arms_reach_the_adjacent_tile_on_every_turn_and_junction() -> void:
-	var atlas: Image = RegionArt.REKALA.get_image()
-	var art := RegionArt.new()
-	for mask: int in range(16):
-		var parent := Node2D.new()
-		var centre := Vector2i(1, 1)
-		var cells: Dictionary[Vector2i, bool] = {centre: true}
-		var directions: Array[Vector2i] = [Vector2i.DOWN, Vector2i.UP, Vector2i.RIGHT, Vector2i.LEFT]
-		for bit: int in range(4):
-			if mask & (1 << bit):
-				cells[centre + directions[bit]] = true
-		art.fence(parent, cells)
-		var joint: Sprite2D = parent.get_node("Fence").get_child(0)
-		var origin := Vector2i(joint.region_rect.position)
-		for y: int in [1, 2, 4, 5]:
-			assert_eq(atlas.get_pixelv(origin + Vector2i(0, y)).a, float(bool(mask & 8)))
-			assert_eq(atlas.get_pixelv(origin + Vector2i(7, y)).a, float(bool(mask & 4)))
-		for x: int in [2, 3, 4, 5]:
-			if mask & 2:
-				assert_eq(atlas.get_pixelv(origin + Vector2i(x, 0)).a, 1.0)
-			if mask & 1:
-				assert_eq(atlas.get_pixelv(origin + Vector2i(x, 7)).a, 1.0)
-		parent.free()
+func test_fences_and_woodland_are_paintable_with_collision() -> void:
+	var woodland: TileMapLayer = region.get_node("Woodland")
+	var fences: TileMapLayer = region.get_node("Fences")
+	assert_true(woodland.get_used_cells().size() > 3000)
+	assert_true(fences.get_used_cells().size() > 300)
+	for layer: TileMapLayer in [woodland, fences]:
+		assert_true(layer.y_sort_enabled)
+		for cell: Vector2i in layer.get_used_cells():
+			assert_true(layer.get_cell_tile_data(cell).get_collision_polygons_count(0) > 0)
+	var first: Vector2i = woodland.get_used_cells()[0]
+	var foot := woodland.to_global(woodland.map_to_local(first))
+	assert_true(layout.treetops.has(foot))
+	woodland.erase_cell(first)
+	layout.bind(region)
+	assert_false(layout.treetops.has(foot))
 
 func test_ground_details_keep_plants_off_water_fields_and_roads() -> void:
 	var layer: TileMapLayer = region.get_node("GroundDetails")
@@ -157,10 +156,10 @@ func test_ground_details_keep_plants_off_water_fields_and_roads() -> void:
 	assert_true(kinds.has(3) and kinds.has(8))
 
 func test_market_row_stands_on_cobbles_and_faces_the_shoppers() -> void:
-	var market: Vector2 = RegionLayout.TOWN_PLACES.market
+	var market: Vector2 = layout.town.market
 	var last: Vector2
-	for index: int in RegionTown.STALL_OFFSETS.size():
-		var foot: Vector2 = market + RegionTown.STALL_OFFSETS[index]
+	for index: int in layout.stalls.size():
+		var foot: Vector2 = layout.stalls[index].global_position
 		if index > 0:
 			assert_true(foot.x - last.x >= 32 and foot.x - last.x <= 38)
 		last = foot
@@ -181,3 +180,55 @@ func test_outer_trails_keep_treasure_off_roads() -> void:
 			assert_false(layout.sites[id].roster.is_empty())
 		else:
 			assert_false(layout.is_road(secret.cell))
+
+func test_scene_instances_drive_placements_after_editing() -> void:
+	var house: Node2D = region.get_node("Houses/Alchemist")
+	var actor: Node2D = region.get_node("Residents/MirelleVoss")
+	var tree: Node2D = region.get_node("Trees/Town/Tree")
+	var guard: Node2D = region.get_node("Enemies/Enemy27")
+	for item: Node2D in [house, actor, tree, guard]:
+		assert_eq(item.owner, region)
+		assert_false(item.scene_file_path.is_empty())
+		item.position += Vector2(16, 8)
+	var extra: Node2D = load(tree.scene_file_path).instantiate()
+	region.add_child(extra)
+	extra.owner = region
+	extra.position = Vector2(111, 222)
+	layout.bind(region)
+	assert_eq(layout.entrances.alchemist, house.position)
+	assert_true(layout.treetops.has(extra.position))
+	assert_true(layout.treetops.has(tree.global_position))
+	assert_eq(tree.get_node("Base").global_position.x, tree.position.x)
+	assert_true(layout.actors.has(actor))
+	assert_eq(layout.enemies[27].cell, Vector2i(guard.position / 8.0))
+
+func test_new_resident_instance_defaults_to_an_independent_visitor() -> void:
+	var scene: PackedScene = load("res://game/world/scenes/objects/resident.tscn")
+	var visitor: RegionLayout.ActorPlacement = scene.instantiate()
+	var data := visitor.actor_data(TownPopulation.new())
+	assert_eq(visitor.resident_id, "")
+	assert_not_null(data.sprite_frames)
+	assert_null(data.profile)
+	assert_ne(data, visitor.visitor_data)
+	visitor.free()
+
+func test_static_props_use_shared_atlas_tiles_with_footprints() -> void:
+	var palette: TileSet = region.get_node("Props").tile_set
+	var kinds: Dictionary[String, bool] = {}
+	for layer: TileMapLayer in layout.prop_layers:
+		assert_eq(layer.tile_set, palette)
+		assert_true(layer.y_sort_enabled)
+		for cell: Vector2i in layer.get_used_cells():
+			var data := layer.get_cell_tile_data(cell)
+			var kind: String = data.get_custom_data("kind")
+			var anchor: Vector2i = data.get_custom_data("anchor")
+			assert_eq(data.y_sort_origin, anchor.y)
+			kinds[kind] = true
+			if data.get_collision_polygons_count(0) > 0:
+				var points := data.get_collision_polygon_points(0, 0)
+				assert_eq((points[0].x + points[2].x) / 2.0, float(anchor.x))
+	for kind: String in ["pillar", "menhir", "boulder", "boulder_mossy", "furnace",
+			"quench", "anvil", "weapon_bin", "weapon_crate", "bucket", "sawhorse"]:
+		assert_true(kinds.has(kind), "Missing painted prop %s" % kind)
+	for source_index: int in palette.get_source_count():
+		assert_true(palette.get_source(palette.get_source_id(source_index)) is TileSetAtlasSource)

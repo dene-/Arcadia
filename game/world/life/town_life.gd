@@ -372,7 +372,7 @@ func _sighting_due(observer_id: String, target_id: String, target: BaseActor, mi
 		or (last["position"] as Vector2).distance_to(target.global_position) > SIGHTING_MOVE_PIXELS
 
 func _build_places() -> void:
-	var town: Dictionary = RegionLayout.TOWN_PLACES
+	var town: Dictionary = get_parent().layout.town
 	_places = {"square": {"label": "Rekala square", "position": town.square},
 		"market": {"label": "the market stalls", "position": town.market},
 		"garden": {"label": "the farm garden", "position": town.garden}}

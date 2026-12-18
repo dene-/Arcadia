@@ -4,6 +4,7 @@ extends SceneTree
 const Discovery = preload("res://game/world/region/wilderness_discovery.gd")
 const Treasure = preload("res://game/world/region/wilderness_treasure.gd")
 var started: bool = false
+var _spawn: Vector2
 
 func _process(_delta: float) -> bool:
 	if started: return false
@@ -22,6 +23,7 @@ func _run() -> void:
 	_check_region_preview(failures)
 	var world: Node2D = load("res://game/world/scenes/world.tscn").instantiate()
 	world.town_life_enabled = false
+	_spawn = world.get_node("BasePlayer").position
 	# Simulate a saved artist edit before the world initializes.
 	var ground: TileMapLayer = world.get_node("Region/Ground")
 	var sample := Vector2i(-200, 15)
@@ -40,10 +42,11 @@ func _run() -> void:
 		failures.append("Gameplay HUD layers are hidden")
 	if world.get_node("Region/Ground") != ground or ground.get_cell_atlas_coords(sample) != paint:
 		failures.append("World startup replaced the painted ground")
-	if _blocked(space, RegionLayout.PLAYER_SPAWN):
+	if _blocked(space, _spawn):
 		failures.append("Player spawned inside an obstacle")
-	for row: int in RegionLayout.BRIDGES:
-		var left: int = world.layout.river_left_at(row)
+	for deck: Rect2i in world.layout.bridges:
+		var left := deck.position.x
+		var row := deck.position.y + 1
 		for x: int in range(left - 3, left + 13):
 			if _blocked(space, Vector2(x * 8 + 4, row * 8 + 4)):
 				failures.append("Bridge blocked at %s" % Vector2i(x, row))
@@ -51,34 +54,37 @@ func _run() -> void:
 			if not _blocked(space, Vector2((left + 4) * 8, y)):
 				failures.append("Bridge side open at %s" % Vector2((left + 4) * 8, y))
 	for home: Dictionary in RegionLayout.HOMES:
-		if not _blocked(space, Vector2(home.cell * 8) + Vector2(0, -9)):
+		var foot: Vector2 = world.layout.entrances[home.job]
+		if not _blocked(space, foot + Vector2(0, -9)):
 			failures.append("Missing house collision: %s" % home.job)
-		# Household members spawn in up to two rows of three in front of the door.
-		for member: int in range(6):
-			var spawn := Vector2(home.cell * 8) + Vector2((member % 3 - 1) * 12, 24 + member / 3 * 12)
-			if _blocked(space, spawn):
-				failures.append("NPC spawned inside obstacle: %s at %s" % [home.job, spawn])
+	for marker: RegionLayout.ActorPlacement in world.layout.actors:
+		if _blocked(space, marker.global_position):
+			failures.append("Blocked spawn: %s" % marker.name)
 	if not _blocked(space, Vector2((world.layout.river_left_at(20) + 4) * 8, 164)):
 		failures.append("Missing river collision")
 	# A tree, the windmill base and the carpenter's sawhorse.
-	for point: Vector2 in [Vector2(-336, -195), Vector2(409, -60), Vector2(148, -130)]:
+	for path: String in ["Region/Trees/Town/Tree", "Region/Houses/Windmill"]:
+		var prop: Node2D = world.get_node(path)
+		var point := prop.global_position + Vector2(0, -2)
 		if not _blocked(space, point):
 			failures.append("Prop footprint misses its visible base at %s" % point)
 	var residents: int = TownPopulation.FOUNDERS.size() + TownPopulation.MEMBERS.size()
 	if get_nodes_in_group("npc_observers").size() != residents:
 		failures.append("Expected %s residents" % residents)
-	if get_nodes_in_group("enemies").size() != 86:
-		failures.append("Expected 86 enemies")
+	if get_nodes_in_group("enemies").size() != world.layout.enemies.size():
+		failures.append("Enemy count differs from the placed spawns")
 	var navigation: WorldNavigation = world.get_node("Region/WorldNavigation")
 	for site: RegionLayout.Site in world.layout.sites.values():
 		for role: StringName in site.anchors:
 			var target := site.position_for(role)
-			var route := navigation.outdoors.route(RegionLayout.PLAYER_SPAWN, target)
+			var route := navigation.outdoors.route(_spawn, target)
 			if not navigation.outdoors.clear_at(target) or route.is_empty() or route[-1] != target:
 				failures.append("Quest target unreachable: %s/%s" % [site.id, role])
 	for guard: BaseNpc in get_nodes_in_group("enemies"):
-		var site: RegionLayout.Site = world.layout.sites[guard.get_meta(&"site_id")]
-		if site.roster[guard.get_meta(&"slot")] != guard.get_meta(&"species"):
+		var site_id: StringName = guard.get_meta(&"site_id")
+		var site: RegionLayout.Site = world.layout.sites.get(site_id)
+		if site_id != &"" and (site == null or site.roster.get(guard.get_meta(&"slot")) \
+				!= guard.get_meta(&"species")):
 			failures.append("Wrong roster for %s" % guard.name)
 		if not navigation.outdoors.clear_at(guard.global_position):
 			failures.append("Blocked spawn: %s" % guard.name)
@@ -121,7 +127,7 @@ func _check_treasure(world: Node2D, navigation: TownNavigation, failures: Array[
 	for id: StringName in world.layout.secrets:
 		var cache: Treasure = discovery.get_node(NodePath(id))
 		for target: Node2D in cache.get_children():
-			var path := navigation.route(RegionLayout.PLAYER_SPAWN, target.global_position)
+			var path := navigation.route(_spawn, target.global_position)
 			if not navigation.clear_at(target.global_position) or path.is_empty() \
 					or path[-1] != target.global_position:
 				failures.append("Treasure unreachable at %s/%s" % [id, target.position])
@@ -177,21 +183,29 @@ func _interact(player: BasePlayer, target: Node2D) -> void:
 func _check_town_routes(world: Node2D, failures: Array[String]) -> void:
 	var navigation: WorldNavigation = world.get_node("Region/WorldNavigation")
 	var cemetery: TownCemetery = world.get_node("Region/Cemetery")
-	var targets: Array[Vector2] = [Vector2(424, -40), RegionTown.WELL + Vector2(0, 10)]
-	for offset: Vector2 in RegionTown.STALL_OFFSETS:
-		var foot: Vector2 = RegionLayout.TOWN_PLACES.market + offset
+	var targets: Array[Vector2] = []
+	for layer: TileMapLayer in world.layout.prop_layers:
+		for cell: Vector2i in layer.get_used_cells():
+			var data := layer.get_cell_tile_data(cell)
+			if data.get_custom_data("kind") == "well" and RegionLayout.TOWN.has_point(cell):
+				var foot := layer.map_to_local(cell) + Vector2(data.get_custom_data("anchor"))
+				targets.append(layer.to_global(foot) + Vector2(0, 10))
+	for mill: AnimatedSprite2D in world.layout.mills:
+		targets.append(mill.global_position + Vector2(0, 8))
+	for stall: Sprite2D in world.layout.stalls.values():
+		var foot := stall.global_position
 		targets.append(foot + Vector2(0, 10))
 		targets.append(foot - Vector2(0, 16))
-	for building: Dictionary in RegionLayout.HOMES + RegionLayout.PUBLIC_BUILDINGS:
-		targets.append(Vector2(building.cell * 8) + Vector2(0, 8))
-	for point: Vector2 in RegionLayout.TOWN_PLACES.values():
+	for foot: Vector2 in world.layout.entrances.values():
+		targets.append(foot + Vector2(0, 8))
+	for point: Vector2 in world.layout.town.values():
 		targets.append(point)
 	for garden: Rect2i in RegionTown.KITCHEN_BEDS:
 		targets.append(Vector2(garden.get_center() * 8))
 	for resident: String in cemetery.residents:
 		targets.append(cemetery.plot_for(resident))
 	for point: Vector2 in targets:
-		var path := navigation.outdoors.route(RegionLayout.PLAYER_SPAWN, point)
+		var path := navigation.outdoors.route(_spawn, point)
 		if path.is_empty() or path[-1].distance_to(point) > TownNavigation.CELL_SIZE:
 			failures.append("Town route cannot reach %s" % point)
 
@@ -215,27 +229,39 @@ func _check_town_placement(world: Node2D, space: PhysicsDirectSpaceState2D,
 			paved[cell] = true
 	for cell: Vector2i in cobbles.get_used_cells():
 		paved[cell] = true
-	var buildings: Array[Dictionary] = []
-	buildings.append_array(RegionLayout.HOMES)
-	buildings.append_array(RegionLayout.PUBLIC_BUILDINGS)
-	buildings.append_array(RegionLayout.OUTBUILDINGS)
 	var walls: Array[Rect2] = []
 	var dooryards: Dictionary[Vector2i, bool] = {}
-	for building: Dictionary in buildings:
-		var foot := Vector2(building.cell * 8)
-		var half_width: float = 20 + int(building.extra) * 4
+	var widths: Dictionary[Vector2, float] = {}
+	for building: RegionLayout.ObjectScene in layout.objects:
+		if building.surface == "buildings":
+			var shape_node: CollisionShape2D = building.get_node("Base/CollisionShape2D")
+			widths[building.global_position] = shape_node.shape.size.x
+	for layer: TileMapLayer in layout.prop_layers:
+		for cell: Vector2i in layer.get_used_cells():
+			var data := layer.get_cell_tile_data(cell)
+			if data.get_collision_polygons_count(0) == 0:
+				continue
+			var foot := layer.to_global(layer.map_to_local(cell) + Vector2(data.get_custom_data("anchor")))
+			if not _blocked(space, foot - Vector2(0, 2)):
+				failures.append("Missing prop collision at %s" % foot)
+			if layer.name == &"Outbuildings":
+				var corners := data.get_collision_polygon_points(0, 0)
+				widths[foot] = corners[1].x - corners[0].x
+	for foot: Vector2 in widths:
+		var cell_at_door := Vector2i(foot / 8.0)
+		var half_width := widths[foot] / 2.0
 		var rect := Rect2(foot.x - half_width, foot.y - 48, half_width * 2, 48)
 		for other: Rect2 in walls:
 			if rect.grow(4).intersects(other):
-				failures.append("Buildings touch at %s" % building.cell)
+				failures.append("Buildings touch at %s" % cell_at_door)
 		walls.append(rect)
 		for cell: Vector2i in paved:
 			if rect.intersects(Rect2(cell * 8, Vector2(8, 8))):
 				failures.append("Street under building at %s" % cell)
-		if not RegionLayout.OUTBUILDINGS.has(building):
+		if layout.entrances.values().has(foot):
 			for y: int in range(0, 4):
 				for x: int in range(-3, 4):
-					dooryards[building.cell + Vector2i(x, y)] = true
+					dooryards[cell_at_door + Vector2i(x, y)] = true
 		var query := PhysicsShapeQueryParameters2D.new()
 		var shape := RectangleShape2D.new()
 		shape.size = rect.size - Vector2(2, 2)
@@ -243,21 +269,18 @@ func _check_town_placement(world: Node2D, space: PhysicsDirectSpaceState2D,
 		query.transform = Transform2D(0, rect.get_center())
 		query.collision_mask = 1
 		for hit: Dictionary in space.intersect_shape(query, 8):
+			if hit.collider == world.get_node("Region/Outbuildings"):
+				continue
 			var owner_node: Node = hit.collider.get_parent()
 			if owner_node is Node2D and owner_node.global_position == foot:
 				continue
-			failures.append("%s clips into the building at %s" % [owner_node.name, building.cell])
+			failures.append("%s clips into the building at %s" % [owner_node.name, cell_at_door])
 	for cell: Vector2i in paved:
 		if layout.is_road(cell) and RegionLayout.TOWN.has_point(cell) and not dooryards.has(cell) \
 			and _blocked(space, Vector2(cell * 8) + Vector2(4, 4)):
 			failures.append("Obstacle on a town street at %s" % cell)
 
 func _check_detail_crops(failures: Array[String]) -> void:
-	var region_script: GDScript = load("res://game/world/region/rekala_region.gd")
-	for sheet: String in [RegionArt.PLAINS, RegionArt.SWAMP]:
-		var texture: Texture2D = load(RegionArt.ROOT + sheet)
-		var rectangles: Array[Rect2i] = region_script.WET_DETAILS if sheet == RegionArt.SWAMP else region_script.DRY_DETAILS
-		_check_crops(texture.get_image(), rectangles, failures)
 	# Every catalogued prop and plant must be one whole sprite inside its region.
 	var catalog: Array[Array] = []
 	catalog.append_array(RegionArt.PROPS.values())
@@ -294,20 +317,24 @@ func _check_region_preview(failures: Array[String]) -> void:
 	root.add_child(preview)
 	var residents := 0
 	var trees := 0
-	for child: Node in preview.get_children():
-		if child is AnimatedSprite2D and child.name.ends_with("Preview") \
-				and not child.name.begins_with("Enemy") and child.is_visible_in_tree():
+	for actor: RegionLayout.ActorPlacement in preview.layout.actors:
+		if actor.owner != preview or actor.scene_file_path.is_empty():
+			failures.append("Missing editable actor scene %s" % actor.name)
+		if actor.species == "resident" and actor.is_visible_in_tree() and actor.sprite_frames:
 			residents += 1
-		if child is Sprite2D and child.name.begins_with("Tree") and child.is_visible_in_tree():
+	for item: RegionLayout.ObjectScene in preview.layout.objects:
+		if item.owner != preview or item.scene_file_path.is_empty() or not item.is_visible_in_tree() \
+				or item.texture == null:
+			failures.append("Missing editable object scene %s" % item.name)
+		if item.surface == "canopy":
 			trees += 1
 	if residents != TownPopulation.FOUNDERS.size() + TownPopulation.MEMBERS.size():
 		failures.append("Region preview has %d residents" % residents)
 	if trees == 0:
 		failures.append("Region preview is missing trees")
-	for index: int in RegionLayout.HOMES.size():
-		var house := preview.get_node_or_null("House%d" % index) as Sprite2D
-		if house == null or house.texture == null or not house.is_visible_in_tree():
-			failures.append("Region preview is missing house %d" % index)
+	for home: Dictionary in RegionLayout.HOMES:
+		if not preview.layout.entrances.has(home.job):
+			failures.append("Region is missing house %s" % home.job)
 	if not get_nodes_in_group("npc_observers").is_empty() or not get_nodes_in_group("enemies").is_empty():
 		failures.append("Region preview spawned live actors")
 	preview.free()
