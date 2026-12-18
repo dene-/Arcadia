@@ -208,27 +208,36 @@ func village(parent: Node2D, region: Rect2i, foot: Vector2, base: Vector2 = Vect
 			atmosphere.cast(item, base)
 	return item
 
-## End grain faces the lane. Offset bark behind the cuts gives the pile depth.
+## The cut faces look south. The exposed bark extends straight north over the footprint.
 func firewood(parent: Node2D, foot: Vector2) -> void:
 	if _firewood == null:
 		var pixels := Image.create_empty(24, 16, false, Image.FORMAT_RGBA8)
-		var palette: Dictionary = {"#": Color("26131a"), "b": Color("57301c"),
-			"s": Color("8c4521"), "h": Color("bb6931"), "r": Color("ad5623"),
-			"w": Color("ecab59"), "l": Color("ffda87")}
-		var log_art: Array[String] = [
-			"....####.", "...#hhhs#", "..#hsbsb#", ".###bsbb#", "#llw#bb#.",
-			"#wrw#b#..", "#wwr##...", ".###....."]
-		for row: int in 3:
-			for col: int in 4 - row:
-				var origin := Vector2i(row * 2 + col * 5, 8 - row * 4)
-				for y: int in log_art.size():
-					for x: int in log_art[y].length():
-						var key: String = log_art[y][x]
-						if key == ".":
-							continue
-						if key == "l" and (row + col) % 2 == 0:
-							key = "w"
-						pixels.set_pixelv(origin + Vector2i(x, y), palette[key])
+		var palette: Dictionary = {"#": Color("21141a"), "b": Color("47230b"),
+			"s": Color("7a3a0f"), "h": Color("b5622b"), "r": Color("99471d"),
+			"w": Color("e49a52"), "l": Color("ffcd82")}
+		var rows: Array[String] = [
+			".......####..####.......",
+			"......#hssh##hshs#......",
+			"......#hhsb##shhb#......",
+			"....###shsb##shsb###....",
+			"...#sh#shsb##shsb#hs#...",
+			"...#hsb####bb####bsh#...",
+			"...#sb#llww##wllw#bs#...",
+			".###bs#wrhw##whrw#sb###.",
+			".#w#bb#whww##wwrw#bb#w#.",
+			".#h####hwwr##hwwh####h#.",
+			".#s#llw##########wll#s#.",
+			".#h#wrww##llww##whrw#h#.",
+			".#s#wwhw##wrhw##wrww#s#.",
+			".#b#hwwr##wwww##hwwh#b#.",
+			".###b##bb#hwwh#bb##b###.",
+			"....################....",
+		]
+		for y: int in rows.size():
+			for x: int in rows[y].length():
+				var key: String = rows[y][x]
+				if key != ".":
+					pixels.set_pixel(x, y, palette[key])
 		_firewood = ImageTexture.create_from_image(pixels)
 	var stack := Sprite2D.new()
 	stack.texture = _firewood
