@@ -4,7 +4,8 @@ extends RefCounted
 ## Pure conversion of older NPC saves into the current v2 world root. Never reads or writes files.
 ## Revision 1 is the first v2 shape; revision 2 adds per-mind knowledge and the evidence inbox;
 ## revision 3 adds session fields to dialogue and social history.
-const REVISION: int = 3
+## Revision 4 records opened wilderness treasures.
+const REVISION: int = 4
 const FIRST_REVISION: int = 1
 const SOURCE_NEW_WORLD: int = 0
 const SOURCE_WORLD_V1: int = 1
@@ -43,6 +44,11 @@ static func upgrade(source: Dictionary) -> Dictionary:
 		return _failure("unsupported_version")
 	if candidate.is_empty():
 		return _failure("invalid_source")
+	if candidate.migration.revision == 3:
+		if not candidate.get("world") is Dictionary or candidate.world.has("treasures"):
+			return _failure("invalid_candidate")
+		candidate.world.treasures = []
+		candidate.migration.revision = REVISION
 	if not NpcWorldSave.new().from_data(candidate):
 		return _failure("invalid_candidate")
 	return {"ok": true, "data": candidate, "error": ""}
@@ -232,7 +238,7 @@ static func _to_revision_3(root: Dictionary) -> Dictionary:
 			var other: Variant = (entry as Dictionary).get("with", "")
 			(entry as Dictionary).merge({"session_id": LEGACY_SESSION, "speaker_id": id,
 				"listener_id": other, "delivered": true})
-	(migration as Dictionary)["revision"] = REVISION
+	(migration as Dictionary)["revision"] = 3
 	return root
 
 # Returns the inbox data for one resident and rewrites its pending/unavailable display entries

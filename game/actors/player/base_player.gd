@@ -8,6 +8,7 @@ const DroppedItemScene: PackedScene = preload("res://game/items/drops/dropped_it
 
 ## Shared player state, input, and helper methods for a reusable node-based state machine.
 
+const SHARDS_PER_HEART := 4
 const MOVE_LEFT_ACTION: StringName = &"player_left"
 const MOVE_RIGHT_ACTION: StringName = &"player_right"
 const MOVE_UP_ACTION: StringName = &"player_up"
@@ -29,6 +30,10 @@ var _move_input: Vector2 = Vector2.ZERO
 var move_input: Vector2:
 	get:
 		return _move_input
+var _last_heading := Vector2.RIGHT
+var _buffered_aim := Vector2.ZERO
+var _swing_aim := Vector2.RIGHT
+var _mouse_swing := false
 var _attack_buffer_remaining: float = 0.0
 var _invulnerable_remaining: float = 0.0
 var _seconds_since_damage: float = INF
@@ -37,6 +42,12 @@ var _hurt_knockback_velocity: Vector2 = Vector2.ZERO
 var _dialog_locked: bool = false
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.is_action_pressed(ATTACK_ACTION) \
+			and not is_input_blocked() and health > 0:
+		var offset: Vector2 = get_global_transform_with_canvas().affine_inverse() * event.position
+		_buffered_aim = offset.normalized() if offset.length_squared() > 9 else Vector2.ZERO
+		_attack_buffer_remaining = maxf(player_data.attack_buffer_time, get_physics_process_delta_time())
+		get_viewport().set_input_as_handled()
 	if event.is_action_pressed(&"player_surrender") and not _dialog_locked and health > 0:
 		surrender()
 		get_viewport().set_input_as_handled()
@@ -44,7 +55,8 @@ func _unhandled_input(event: InputEvent) -> void:
 func surrender() -> void:
 	set_hitbox_enabled(false)
 	clear_attack_buffer()
-	if state_machine.get_current_state_name() in [&"attack", &"charge_attack", &"run", &"walk"]:
+	if state_machine.get_current_state_name() in [&"attack", &"charge_attack", &"charge_build",
+			&"charge_loop", &"run", &"walk"]:
 		state_machine.transition_to(&"idle", {}, true)
 	var event := WorldEvent.new()
 	event.kind = &"actor_surrendered"
@@ -89,9 +101,16 @@ func _ready() -> void:
 		player_data.combat_layers,
 		player_data.attack_damage
 	)
+	_last_heading = Vector2.LEFT if facing == Facing.LEFT else Vector2.RIGHT
+	_swing_aim = _last_heading
 	_connect_pickup_area()
 	_connect_dialog_manager()
 	state_machine.initialize(self)
+
+## Recompute from the saved total so loading a world never stacks the bonus twice.
+func apply_heart_shards(count: int) -> void:
+	max_health = player_data.max_health + floori(float(count) / SHARDS_PER_HEART)
+	set_health(max_health)
 
 func get_inventory_data() -> InventoryDataResource:
 	return inventory_data
@@ -175,9 +194,11 @@ func set_attack_damage_override(multiplier: float = 1.0) -> void:
 	_set_attack_damage(maxi(int(round(float(player_data.attack_damage) * multiplier)), 1))
 
 func reset_attack_damage_override() -> void:
+	hit_box.set_meta(&"charged", false)
 	_set_attack_damage(maxi(player_data.attack_damage, 1))
 
 func clear_attack_buffer() -> void:
+	_buffered_aim = Vector2.ZERO
 	_attack_buffer_remaining = 0.0
 
 ## Spends a remembered attack press and returns the state to enter, or &"" if none.
@@ -187,8 +208,65 @@ func consume_attack_transition() -> StringName:
 		return &""
 	if _attack_buffer_remaining <= 0.0:
 		return &""
+	_mouse_swing = not _buffered_aim.is_zero_approx()
+	_swing_aim = _buffered_aim if _mouse_swing else _last_heading
 	clear_attack_buffer()
 	return &"attack"
+
+## Snapshot the aim at commitment. Steering during the cut cannot sweep through
+## the player's back or rotate a live collider.
+func begin_swing(charged: bool) -> float:
+	if charged:
+		set_charged_attack_damage()
+		_update_charge_aim()
+	else:
+		reset_attack_damage_override()
+	var reach := player_data.charged_reach if charged else player_data.attack_reach
+	var width := player_data.charged_width if charged else player_data.attack_width
+	aim_melee(_swing_aim, reach, width, charged)
+	var duration := player_data.charged_duration if charged else player_data.swing_duration
+	play_timed_animation(&"charge_attack" if charged else &"attack", duration)
+	return duration
+
+func advance_swing(fraction: float, charged: bool) -> void:
+	read_move_input()
+	const START := 0.10
+	var end := 0.52 if charged else 0.47
+	var active := fraction >= START and fraction < end
+	if active != _attack_hitbox_enabled:
+		set_hitbox_enabled(active)
+	if active:
+		show_melee_phase(&"swing", inverse_lerp(START, end, fraction))
+	else:
+		show_melee_phase(&"")
+	var speed := player_data.move_speed * lerpf(0.42, 0.94, smoothstep(end, 1.0, fraction))
+	var step := 0.0
+	if active:
+		step = player_data.strike_step_speed * (1.3 if charged else 1.0)
+	apply_velocity(_move_input * speed + melee_direction * step)
+
+func begin_charge() -> float:
+	play_timed_animation(&"charge_build", player_data.charge_time)
+	return player_data.charge_time
+
+func advance_charge(fraction: float) -> void:
+	read_move_input()
+	_update_charge_aim()
+	play_animation(&"charge_loop" if state_machine.is_in_state(&"charge_loop") else &"charge_build",
+		false, animated_sprite.speed_scale)
+	show_melee_phase(&"charge", fraction)
+	apply_action_velocity(false)
+
+func _update_charge_aim() -> void:
+	if _mouse_swing:
+		var aim := get_local_mouse_position()
+		if aim.length_squared() > 9.0:
+			_swing_aim = aim.normalized()
+	elif has_move_input():
+		_swing_aim = _move_input.normalized()
+	if absf(_swing_aim.x) > 0.01:
+		facing = Facing.LEFT if _swing_aim.x < 0 else Facing.RIGHT
+	set_vertical_facing(_swing_aim)
 
 func hurt_stun_time() -> float:
 	return player_data.hurt_stun_time
@@ -217,9 +295,10 @@ func is_run_pressed() -> bool:
 	return Input.is_action_pressed(RUN_ACTION)
 
 func is_input_blocked() -> bool:
-	return not get_tree().get_nodes_in_group("blocking_player_input").is_empty()
+	return _dialog_locked or get_tree().get_first_node_in_group(&"blocking_player_input") != null
 
 func set_charged_attack_damage() -> void:
+	hit_box.set_meta(&"charged", true)
 	set_attack_damage_override(player_data.charged_attack_damage_multiplier)
 
 func current_walk_speed() -> float:
@@ -247,6 +326,8 @@ func read_move_input() -> void:
 		MOVE_UP_ACTION,
 		MOVE_DOWN_ACTION
 	)
+	if has_move_input():
+		_last_heading = _move_input.normalized()
 
 func has_move_input() -> bool:
 	return _move_input != Vector2.ZERO
@@ -291,9 +372,10 @@ func exit_dialog() -> void:
 
 ## Remember every press, even mid-swing or mid-stagger, so the next swing starts on time.
 func _poll_attack_input() -> void:
-	if is_input_blocked():
+	if health <= 0 or is_input_blocked():
 		clear_attack_buffer()
-	elif Input.is_action_just_pressed(ATTACK_ACTION):
+	elif Input.is_action_just_pressed(ATTACK_ACTION) \
+			and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		_attack_buffer_remaining = maxf(player_data.attack_buffer_time, get_physics_process_delta_time())
 
 func _advance_recovery(delta: float) -> void:

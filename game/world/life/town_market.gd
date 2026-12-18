@@ -28,8 +28,8 @@ var _climate: Dictionary = {}
 var _turn: int = -1
 var _open: bool = false
 
-static func point(index: int, vendor: bool) -> Vector2:
-	var foot: Vector2 = RegionLayout.TOWN_PLACES.market + RegionTown.STALL_OFFSETS[index]
+func point(index: int, vendor: bool) -> Vector2:
+	var foot: Vector2 = _displays[index].get_parent().global_position
 	return (foot + Vector2(0, -16 if vendor else 10)).snapped(Vector2(8, 8))
 
 func setup(world: NpcWorldSave, actors: Dictionary[String, BaseNpc], places: Dictionary,
@@ -40,10 +40,14 @@ func setup(world: NpcWorldSave, actors: Dictionary[String, BaseNpc], places: Dic
 		if entry.day == world.life.day() and entry.has("product"):
 			_index_sale(entry)
 	for index: int in SELLERS.size():
+		var stall: Sprite2D = region.layout.stalls.get(index)
+		if stall == null:
+			_displays.append(null)
+			continue
+		_displays.append(stall.get_node("Display"))
 		var label: String = ["produce", "fish", "bread"][index] + " stall"
 		places[STALL + str(index)] = {"position": point(index, true), "label": label}
 		places[COUNTER + str(index)] = {"position": point(index, false), "label": label}
-		_displays.append(region.get_node("MarketStall%d/Display" % index))
 
 func trading() -> bool:
 	var time: int = int(_world.life.minute) % 1440
@@ -64,6 +68,8 @@ func update_sky(sky: Dictionary) -> void:
 	_refresh()
 
 func _at(id: String, index: int, vendor: bool, display_only: bool = false) -> bool:
+	if _displays[index] == null:
+		return false
 	var actor: BaseNpc = _actors.get(id)
 	if not is_instance_valid(actor) or actor.world_space != &"outdoors" or actor.is_sleeping() \
 			or actor.global_position.distance_to(point(index, vendor)) > 6:
@@ -81,6 +87,8 @@ func _staffed(index: int) -> bool:
 
 func _refresh() -> void:
 	for index: int in _displays.size():
+		if _displays[index] == null:
+			continue
 		var product: String = GOODS[_climate.season][index]
 		var present: bool = trading() and _at(SELLERS[index], index, true, true)
 		_displays[index].stock(product, present, _world.economy.stock.get("food", 0) > 0)
@@ -129,7 +137,7 @@ func plan(id: String, kind: String, errand: bool = false) -> Dictionary:
 	if _world == null or not trading() or kind not in ["work", "visit", "socialize", "walk"]:
 		return {}
 	var seller: int = SELLERS.find(id)
-	if seller >= 0 and kind == "work":
+	if seller >= 0 and kind == "work" and _displays[seller] != null:
 		return {"id": "PLAN", "kind": "work", "place": STALL + str(seller),
 			"description": "Serve %s at my stall." % GOODS[_climate.season][seller]}
 	if not (errand or _customers.has(id)) or not _needs_food(id):

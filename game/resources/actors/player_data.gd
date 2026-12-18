@@ -14,6 +14,16 @@ extends Resource
 @export var action_speed_multiplier: float = 0.35
 ## Seconds before the end of a swing in which a fresh attack press is remembered and replayed.
 @export_range(0.0, 0.5, 0.01) var attack_buffer_time: float = 0.2
+## Seconds from commitment to the next swing. The blade is live only during the cut.
+@export_range(0.2, 0.6, 0.01) var swing_duration := 0.30
+@export_range(0.25, 0.9, 0.01) var charged_duration := 0.40
+@export_range(0.2, 1.5, 0.01) var charge_time := 0.44
+## Blade dimensions in game pixels before the target's hurt box is added.
+@export_range(6.0, 20.0) var attack_reach := 12.0
+@export_range(6.0, 20.0) var attack_width := 12.0
+@export_range(8.0, 24.0) var charged_reach := 16.0
+@export_range(8.0, 28.0) var charged_width := 20.0
+@export_range(0.0, 60.0) var strike_step_speed := 22.0
 ## Animation speed multiplier used while the player is running.
 @export var run_animation_multiplier: float = 1.5
 ## Maximum health assigned when the player is initialized.
@@ -23,7 +33,7 @@ extends Resource
 ## Damage multiplier applied during charged attacks.
 @export_range(1.0, 10.0, 0.1) var charged_attack_damage_multiplier: float = 2.0
 ## Seconds the player cannot act after being hit; shorter than the hurt animation.
-@export_range(0.0, 0.5, 0.01) var hurt_stun_time: float = 0.3
+@export_range(0.0, 0.5, 0.01) var hurt_stun_time: float = 0.18
 ## Seconds after a hit during which further hits are ignored (the sprite blinks).
 @export_range(0.0, 2.0, 0.05) var hurt_invulnerability_time: float = 0.7
 ## Initial knockback speed away from the attacker; distance is speed^2 / (2 * friction).

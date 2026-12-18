@@ -29,7 +29,8 @@ func prepare(npc: BaseNpc, target: Node2D, delta: float, in_attack_position: boo
 		_route.id = npc.movement_id
 		_route.arrival_distance = 0.01
 	var reach: float = npc.get_combat_approach_distance(target)
-	var choice: Dictionary = navigation.attack_destination(npc.movement_id, target, npc.global_position, reach)
+	var choice: Dictionary = navigation.attack_destination(npc.movement_id, target,
+		npc.global_position, reach, npc.npc_data.ai_enabled)
 	_can_attack = choice.attack
 	if _goal.distance_to(choice.point) >= 0.1 or _slot != choice.slot:
 		_goal = choice.point

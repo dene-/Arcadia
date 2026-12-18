@@ -102,7 +102,6 @@ const REKALA: Texture2D = preload("res://assets/art/tilesets/towns/rekala.png")
 
 var atmosphere: RegionAtmosphere
 var _textures: Dictionary[String, Texture2D] = {}
-var _firewood: Texture2D
 var detail := ShaderMaterial.new()
 
 var _offsets: Dictionary[String, Vector2] = {}
@@ -214,108 +213,6 @@ func village(parent: Node2D, region: Rect2i, foot: Vector2, base: Vector2 = Vect
 		if atmosphere != null:
 			atmosphere.cast(item, base)
 	return item
-
-## The cut faces look south. The exposed bark extends straight north over the footprint.
-func firewood(parent: Node2D, foot: Vector2) -> void:
-	if _firewood == null:
-		var pixels := Image.create_empty(24, 16, false, Image.FORMAT_RGBA8)
-		var palette: Dictionary = {"#": Color("21141a"), "b": Color("47230b"),
-			"s": Color("7a3a0f"), "h": Color("b5622b"), "r": Color("99471d"),
-			"w": Color("e49a52"), "l": Color("ffcd82")}
-		var rows: Array[String] = [
-			".......####..####.......",
-			"......#hssh##hshs#......",
-			"......#hhsb##shhb#......",
-			"....###shsb##shsb###....",
-			"...#sh#shsb##shsb#hs#...",
-			"...#hsb####bb####bsh#...",
-			"...#sb#llww##wllw#bs#...",
-			".###bs#wrhw##whrw#sb###.",
-			".#w#bb#whww##wwrw#bb#w#.",
-			".#h####hwwr##hwwh####h#.",
-			".#s#llw##########wll#s#.",
-			".#h#wrww##llww##whrw#h#.",
-			".#s#wwhw##wrhw##wrww#s#.",
-			".#b#hwwr##wwww##hwwh#b#.",
-			".###b##bb#hwwh#bb##b###.",
-			"....################....",
-		]
-		for y: int in rows.size():
-			for x: int in rows[y].length():
-				var key: String = rows[y][x]
-				if key != ".":
-					pixels.set_pixel(x, y, palette[key])
-		_firewood = ImageTexture.create_from_image(pixels)
-	var stack := Sprite2D.new()
-	stack.texture = _firewood
-	stack.centered = false
-	stack.region_enabled = true
-	stack.region_rect = Rect2(0, 0, 24, 16)
-	stack.offset = Vector2(-12, -16)
-	stack.position = foot
-	parent.add_child(stack)
-	barrier(stack, Vector2(0, -3), Vector2(22, 6))
-	if atmosphere != null:
-		stack.material = atmosphere.exposed
-		atmosphere.cast(stack, Vector2(22, 6))
-
-## Wooden farm fencing along `cells` (8px terrain cells). Joints, corners and rail ends
-## follow the neighbouring cells; straight runs share one collision strip each.
-func fence(parent: Node2D, cells: Dictionary[Vector2i, bool]) -> void:
-	var runs := Node2D.new()
-	runs.name = "Fence"
-	runs.y_sort_enabled = true
-	parent.add_child(runs)
-	for cell: Vector2i in cells:
-		var left: bool = cells.has(cell + Vector2i.LEFT)
-		var right: bool = cells.has(cell + Vector2i.RIGHT)
-		var up: bool = cells.has(cell + Vector2i.UP)
-		var down: bool = cells.has(cell + Vector2i.DOWN)
-		var mask: int = int(left) << 3 | int(right) << 2 | int(up) << 1 | int(down)
-		# Each cell has a centred post or rail with arms reaching its connected edges.
-		var region := Rect2i(mask * 8, 248, 8, 8)
-		if mask == 12 and cell.x % 3 == 0:
-			region = Rect2i(0, 256, 8, 8)
-		elif mask == 3 and cell.y % 3 == 0:
-			region = Rect2i(8, 256, 8, 8)
-		var foot := Vector2(cell * 8) + Vector2(4, 8)
-		village(runs, region, foot)
-		if atmosphere != null:
-			atmosphere.contact(foot, Vector2(7, 3))
-		# Horizontal collision covers the rail's base; vertical posts block their own column.
-		if left or right or not (up or down):
-			if not left:
-				var end: Vector2i = cell
-				while cells.has(end + Vector2i.RIGHT):
-					end += Vector2i.RIGHT
-				barrier(runs, Vector2((cell.x + end.x + 1) * 4.0, cell.y * 8 + 5.5),
-					Vector2((end.x - cell.x + 1) * 8, 5))
-		if (up or down) and not up:
-			var bottom: Vector2i = cell
-			while cells.has(bottom + Vector2i.DOWN):
-				bottom += Vector2i.DOWN
-			barrier(runs, Vector2(cell.x * 8 + 4, (cell.y + bottom.y + 1) * 4.0),
-				Vector2(5, (bottom.y - cell.y + 1) * 8))
-
-static func fence_line(cells: Dictionary[Vector2i, bool], from: Vector2i, to: Vector2i) -> void:
-	var step := Vector2i(signi(to.x - from.x), signi(to.y - from.y))
-	var cell: Vector2i = from
-	cells[cell] = true
-	while cell != to:
-		cell += step
-		cells[cell] = true
-
-## Editor-only art preview. No AI, physics, persistence, or provider calls.
-static func actor_preview(parent: Node2D, data: NpcData, foot: Vector2, label: String) -> void:
-	var frames: SpriteFrames = data.sprite_frames
-	if frames is ActorSpriteFrames:
-		frames.ensure_built()
-	var preview := AnimatedSprite2D.new()
-	preview.name = label + "Preview"
-	preview.position = foot
-	preview.sprite_frames = frames
-	preview.animation = &"idle"
-	parent.add_child(preview)
 
 static func barrier(parent: Node2D, center: Vector2, size: Vector2) -> StaticBody2D:
 	var body := StaticBody2D.new()

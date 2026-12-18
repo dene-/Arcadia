@@ -68,6 +68,18 @@ const DropTableResource = preload("res://game/items/drops/drop_table.gd")
 @export_range(0.1, 5.0, 0.05) var attack_cooldown: float = 0.9
 ## Seconds an attack winds up before its hit box turns on, giving the target time to react.
 @export_range(0.0, 0.4, 0.01) var attack_windup: float = 0.15
+## Live contact and punishable recovery after the telegraph.
+@export_range(0.07, 0.3, 0.01) var strike_active: float = 0.12
+@export_range(0.08, 0.7, 0.01) var strike_recovery: float = 0.24
+@export_range(4.0, 16.0) var strike_width: float = 8.0
+## Forward speed only during the committed part of a monster strike.
+@export_range(0.0, 90.0) var strike_step_speed: float = 20.0
+## Skirmishers peel away after a pass. Heavy monsters hold their ground.
+@export_range(0.0, 80.0) var breakaway_speed: float = 0.0
+## Distance from spawn before an enemy abandons its pursuit.
+@export_range(32.0, 512.0) var leash_distance: float = 176.0
+## Maximum time to investigate the last visible position.
+@export_range(0.0, 5.0, 0.1) var search_time: float = 1.8
 ## Requires a clear raycast from the enemy to the target before detection.
 @export var require_line_of_sight: bool = true
 ## Physics mask used by the detection raycast.

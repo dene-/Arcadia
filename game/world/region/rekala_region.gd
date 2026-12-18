@@ -1,172 +1,138 @@
 @tool
 extends Node2D
 
-## Fixed Rekala town with a deterministic surrounding region.
+## Add actors and scenery to the saved terrain once on scene load.
 ## Editor preview never reads or writes the player's save.
-const WET_DETAILS: Array[Rect2i] = [Rect2i(8, 176, 16, 16), Rect2i(32, 176, 16, 16),
-	Rect2i(56, 176, 16, 16), Rect2i(80, 176, 16, 16), Rect2i(112, 176, 16, 16)]
-const DRY_DETAILS: Array[Rect2i] = [Rect2i(72, 32, 16, 32), Rect2i(88, 32, 16, 32),
-	Rect2i(104, 32, 16, 32), Rect2i(120, 32, 16, 32), Rect2i(72, 64, 24, 16)]
-## Ruin pieces try these offsets (pixels from the clearing centre) until one is off-road.
-const RUBBLE_SPOTS: Array[Vector2] = [Vector2(30, -48), Vector2(-30, -48), Vector2(30, 56),
-	Vector2(-30, 56), Vector2(56, 0), Vector2(-56, 0)]
-const PILLAR_SPOTS: Array[Vector2] = [Vector2(-40, -8), Vector2(40, -8), Vector2(-24, -40),
-	Vector2(24, -40), Vector2(-24, 44), Vector2(24, 44)]
+const PROFILE = preload("res://game/world/life/npc_procedural_profile.gd")
+
 @export_range(0.0, 24.0, 0.25) var preview_hour: float = 12.0:
 	set(value):
 		preview_hour = value
-		if Engine.is_editor_hint() and is_instance_valid(generated):
-			var sky := generated.get_node_or_null("Atmosphere") as RegionAtmosphere
-			if sky != null:
-				sky.set_minute(value * 60.0)
-@export var preview_seed: int = 274415
-@export var preview_in_editor: bool = true
-@export var town_life_enabled: bool = true
-@export_tool_button("Rebuild region preview") var rebuild_preview: Callable = rebuild
-## Headless simulations advance independently of the real-time audio mixer.
-var audio_enabled: bool = DisplayServer.get_name() != "headless"
+		if Engine.is_editor_hint() and is_instance_valid(atmosphere):
+			atmosphere.set_minute(value * 60.0)
 var layout := RegionLayout.new()
-var generated: Node2D
+var atmosphere: RegionAtmosphere
+## The runtime World opts into live actors before Region enters the tree.
+var live := false
 
 func _ready() -> void:
-	if not Engine.is_editor_hint() or preview_in_editor:
-		rebuild()
+	layout.bind(self)
+	if not live:
+		populate()
 
-func rebuild() -> void:
-	if is_instance_valid(generated):
-		remove_child(generated)
-		generated.queue_free()
-	generated = Node2D.new()
-	generated.name = "Region"
-	generated.y_sort_enabled = true
-	add_child(generated)
-	y_sort_enabled = true
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+## Gameplay waits for World to load the save before placing residents.
+func populate() -> void:
+	if atmosphere != null:
+		return
 	var art := RegionArt.new()
 	if not art.available():
 		var warning := Label.new()
 		warning.text = "World art missing. Run tools/art/import_world_packs.gd\nwith your owned Minifantasy ZIPs, then reopen Godot."
 		warning.add_theme_font_size_override("font_size", 8)
 		warning.position = Vector2(-110, -30)
-		generated.add_child(warning)
+		add_child(warning)
 		push_error(warning.text)
 		return
-	var world_seed: int = preview_seed
-	if not Engine.is_editor_hint():
-		var cognition: Node = get_node("/root/NpcCognition")
-		if cognition.save_game.region_seed == 0:
-			cognition.save_game.region_seed = randi_range(1, 2147483646)
-			cognition.saves.flush(&"region_seed")
-		world_seed = cognition.save_game.region_seed
-	layout.generate(world_seed)
-	var atmosphere := RegionAtmosphere.new()
-	RegionTerrain.new().build(generated, layout, atmosphere.ground, art.detail)
+	atmosphere = RegionAtmosphere.new()
+	if live:
+		for layer: TileMapLayer in [$Ground, $Paths, $GroundDetails]:
+			layer.material = atmosphere.ground
+		$Cobbles.material = art.detail
+		_prepare_crossings()
+	_build_boundary(self)
+	atmosphere.set_layout(layout)
 	atmosphere.name = "Atmosphere"
-	generated.add_child(atmosphere)
+	add_child(atmosphere)
 	art.atmosphere = atmosphere
-	var town := RegionTown.new()
-	town.art = art
-	town.build(generated, not Engine.is_editor_hint(), layout)
-	_build_forest(art)
-	_spawn_enemies()
-	atmosphere.set_minute(preview_hour * 60.0)
 	if not Engine.is_editor_hint():
-		atmosphere.add_outdoor_grade()
-		for actor: Node2D in get_tree().get_nodes_in_group(&"actors"):
-			if is_ancestor_of(actor) and not actor.has_node("ContactShade"):
-				atmosphere.actor_contact(actor)
-		var navigation_world := WorldNavigation.new()
-		navigation_world.name = "WorldNavigation"
-		generated.add_child(navigation_world)
-		if town_life_enabled:
-			var buildings := TownBuildings.new()
-			buildings.name = "Buildings"
-			buildings.seed_value = world_seed
-			generated.add_child(buildings)
-			var life := TownLife.new()
-			life.name = "TownLife"
-			generated.add_child(life)
-		var player: Node2D = get_node("BasePlayer")
-		player.world_space = &"outdoors"
-		player.world_space_label = "Rekala"
-		player.position = RegionLayout.PLAYER_SPAWN
-		player.reset_physics_interpolation()
-		var camera: Camera2D = player.get_node("Camera2D")
-		camera.limit_left = RegionLayout.BOUNDS.position.x * 8
-		camera.limit_right = RegionLayout.BOUNDS.end.x * 8
-		camera.limit_top = RegionLayout.BOUNDS.position.y * 8
-		camera.limit_bottom = RegionLayout.BOUNDS.end.y * 8
-		if audio_enabled:
-			var audio := preload("res://game/audio/world_audio.gd").new()
-			audio.name = "WorldAudio"
-			audio.listener = player
-			audio.area.layout = layout
-			generated.add_child(audio)
-		print("Rekala region: seed %s, %s trees, %s enemies" %
-			[world_seed, layout.trees.size(), layout.enemies.size()])
+		$Crops.material = atmosphere.crops
+		$Fences.material = atmosphere.exposed
+		$Plants.material = atmosphere.crops
+		$Overgrowth.material = atmosphere.crops
+		$Debris.material = art.detail
+		$Woodland.material = atmosphere.woodland
+		$Props.material = art.detail
+		$OutdoorProps.material = atmosphere.exposed
+		$Outbuildings.material = atmosphere.buildings
+		$PottedPlants.material = atmosphere.plants
+		atmosphere.paint_shadows($Woodland, $Fences, layout.prop_layers)
+		for item: RegionLayout.ObjectScene in layout.objects:
+			item.apply_effects(art)
+		for mill: AnimatedSprite2D in layout.mills:
+			atmosphere.windmill(mill)
+		_place_actors()
+	atmosphere.set_minute(720.0 if live else preview_hour * 60.0)
 
-func _build_forest(art: RegionArt) -> void:
-	for tree: Dictionary in layout.trees:
-		var cell: Vector2i = tree.cell
-		var variation: int = absi(hash(cell))
-		# Species follow the wetland's actual outline; a few dead snags break up willows.
-		var prop_name: String = ["tree", "tree_fruit"][variation % 2]
-		if RegionLayout.is_swamp(cell):
-			prop_name = "willow"
-			if variation % 7 == 0:
-				prop_name = "snag" if variation % 2 == 0 else "snag_b"
-		elif tree.kind < 2:
-			prop_name = ["tree", "tree_fruit"][tree.kind]
-		var prop: Sprite2D = art.prop(generated, prop_name, Vector2(cell * 8), variation % 2 == 1)
-		# Slight tint differences keep dense stands from reading as one stamped tile.
-		var shade: float = 0.92 + float(variation % 9) * 0.02
-		prop.modulate = Color(shade, shade + 0.01 * float(variation % 3), shade)
-	for detail: Dictionary in layout.details:
-		var sheet: String = RegionArt.SWAMP if detail.wet else RegionArt.PLAINS
-		var region: Rect2i = WET_DETAILS[detail.kind] if detail.wet else DRY_DETAILS[detail.kind]
-		var decoration: Sprite2D = art.decoration(generated, sheet, region, Vector2(detail.cell * 8))
-		decoration.flip_h = absi(hash(detail.cell)) % 2 == 1
-		if not detail.wet:
-			decoration.material = art.atmosphere.grasses
-	for item: Dictionary in layout.props:
-		art.prop(generated, item.name, Vector2(item.cell * 8) + Vector2(4, 8), item.mirrored)
-	for item: Dictionary in layout.cover:
-		art.cover(generated, item.name, Vector2(item.cell * 8) + Vector2(4, 8), item.mirrored)
-	# Stone ruins mark encounter clearings, set beside the clearing rather than on its path.
-	for index: int in range(RegionLayout.CAMPS.size()):
-		var camp: Vector2 = Vector2(RegionLayout.CAMPS[index] * 8)
-		art.prop(generated, "rubble", camp + _off_road(camp, RUBBLE_SPOTS, Vector2i(5, 1)))
-		art.prop(generated, "pillar", camp + _off_road(camp, PILLAR_SPOTS, Vector2i(1, 1)))
-
-# The first offset whose base cells (half-extent `size`) avoid every road cell.
-func _off_road(center: Vector2, offsets: Array[Vector2], size: Vector2i) -> Vector2:
-	for offset: Vector2 in offsets:
-		var base := Vector2i(((center + offset) / 8.0).floor())
-		var clear: bool = true
-		for y: int in range(-size.y - 1, 1):
-			for x: int in range(-size.x, size.x + 1):
-				clear = clear and not layout.roads.has(base + Vector2i(x, y))
-		if clear:
-			return offset
-	return offsets[0]
-
-func _spawn_enemies() -> void:
-	var scenes: Array[PackedScene] = [preload("res://game/actors/enemies/scenes/goblin.tscn"),
-		preload("res://game/actors/enemies/scenes/base_orc.tscn"),
-		preload("res://game/actors/enemies/scenes/wild_orc.tscn")]
-	var data: Array[NpcData] = [preload("res://game/resources/actors/enemies/goblin_npc_data.tres"),
-		preload("res://game/resources/actors/enemies/base_orc_npc_data.tres"),
-		preload("res://game/resources/actors/enemies/wild_orc_npc_data.tres")]
-	var index: int = 0
-	for spawn: Dictionary in layout.enemies:
-		var label: String = "Enemy%02d" % index
-		index += 1
-		if Engine.is_editor_hint():
-			RegionArt.actor_preview(generated, data[spawn.kind], Vector2(spawn.cell * 8), label)
+## Water stays painted. Move the collision-free deck with its bridge instance.
+func _prepare_crossings() -> void:
+	var river: TileMapLayer = $River
+	for cell: Vector2i in river.get_used_cells():
+		var coords := river.get_cell_atlas_coords(cell)
+		var data := river.get_cell_tile_data(cell)
+		if data == null:
 			continue
-		var npc: BaseNpc = scenes[spawn.kind].instantiate()
-		npc.name = label
-		npc.npc_data = npc.npc_data.duplicate()
-		npc.npc_data.roam_radius = 16.0
-		npc.position = Vector2(spawn.cell * 8)
-		generated.add_child(npc)
+		var alternative := river.get_cell_alternative_tile(cell)
+		if layout.is_bridge(cell) and data.get_collision_polygons_count(0) > 0:
+			river.set_cell(cell, 0, coords, 1)
+		elif alternative == 1 and not layout.is_bridge(cell):
+			river.set_cell(cell, 0, coords, 0)
+
+func _place_actors() -> void:
+	var population := TownPopulation.new()
+	if not live:
+		population.ensure_population(274415)
+		for marker: RegionLayout.ActorPlacement in layout.actors:
+			marker.show_actor(population)
+		return
+	var save: NpcWorldSave = get_node("/root/NpcCognition").save_game
+	population = save.population
+	population.ensure_population(save.region_seed)
+	var cemetery := TownCemetery.new()
+	cemetery.name = "Cemetery"
+	cemetery.residents.assign(population.people.keys())
+	add_child(cemetery)
+	var scene: PackedScene = load("res://game/actors/npcs/base_npc.tscn")
+	var seen: Dictionary[String, bool] = {}
+	for marker: RegionLayout.ActorPlacement in layout.actors:
+		marker.hide()
+		var id := marker.resident_id
+		var visitor := marker.species == "resident" and id.is_empty()
+		var resident := marker.species == "resident" and not visitor
+		if visitor and (marker.visitor_data == null or marker.visitor_data.sprite_frames == null):
+			push_warning("Visitor needs NpcData with sprite frames at %s" % marker.get_path())
+			continue
+		if resident:
+			if seen.has(id) or not population.people.has(id):
+				push_warning("Missing or repeated resident ID at %s" % marker.get_path())
+				continue
+			seen[id] = true
+			if save.is_dead(StringName(id)):
+				continue
+		var npc: BaseNpc = scene.instantiate()
+		npc.position = to_local(marker.global_position)
+		npc.npc_data = marker.actor_data(population)
+		if resident:
+			var person: Dictionary = population.people[id]
+			var temperament := save.life.personality_for(id, save.get_npc_seed())
+			NpcTemperament.apply(npc.npc_data.profile, temperament)
+			if not TownPopulation.FOUNDERS.values().has(id):
+				PROFILE.apply(npc.npc_data.profile, person, temperament)
+			npc.name = id.to_pascal_case()
+			npc.add_to_group(&"town_residents")
+			if person.job == "guard":
+				npc.add_to_group(&"town_guards")
+		elif visitor:
+			npc.name = marker.name
+		else:
+			npc.name = marker.name
+			npc.set_meta(&"site_id", marker.site_id)
+			npc.set_meta(&"slot", marker.slot)
+			npc.set_meta(&"species", StringName(marker.species))
+		add_child(npc, true)
+
+func _build_boundary(parent: Node2D) -> void:
+	var bounds := Rect2(RegionLayout.BOUNDS.position * 8, RegionLayout.BOUNDS.size * 8)
+	RegionArt.barrier(parent, Vector2(bounds.position.x - 4, 0), Vector2(8, bounds.size.y))
+	RegionArt.barrier(parent, Vector2(bounds.end.x + 4, 0), Vector2(8, bounds.size.y))
+	RegionArt.barrier(parent, Vector2(0, bounds.position.y - 4), Vector2(bounds.size.x, 8))
+	RegionArt.barrier(parent, Vector2(0, bounds.end.y + 4), Vector2(bounds.size.x, 8))

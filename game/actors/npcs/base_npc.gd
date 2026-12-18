@@ -63,6 +63,11 @@ var _target: Node2D
 var _pursuit := NpcPursuit.new()
 var _patrol_route := ActorRoute.new()
 var _target_attack_side_sign: int = 1
+var _breakaway := Vector2.ZERO
+var _breakaway_sign := 1.0
+var _last_seen := Vector2.INF
+var _search_left := 0.0
+var _returning := false
 var _attack_cooldown_remaining: float = 0.0
 var _drops_spawned: bool = false
 var _reaction_cooldown_until: int = 0
@@ -123,6 +128,7 @@ func _ready() -> void:
 # -- Dialog & interaction -----------------------------------------------------
 
 func _physics_process(delta: float) -> void:
+	_attack_cooldown_remaining = maxf(_attack_cooldown_remaining - delta, 0.0)
 	alert_response.advance(self, delta)
 	if alert_response.active() and state_machine.get_current_state_name() in [&"idle", &"walk", &"run"]:
 		play_animation(&"idle")
@@ -395,6 +401,8 @@ func take_damage(amount: int = 1, source: Area2D = null) -> void:
 		report_damage_event(source)
 		flash_hit()
 	apply_hit_reaction(source)
+	if npc_data.ai_enabled:
+		_pursuit.reset(self)
 	set_hitbox_enabled(false)
 	if health <= 0:
 		_pending_death = true
@@ -451,16 +459,15 @@ func set_hitbox_enabled(enabled: bool) -> void:
 
 func apply_hit_reaction(source: Area2D) -> void:
 	var reaction_direction := _get_hit_reaction_direction(source)
-	_hurt_knockback_velocity = reaction_direction * npc_data.hurt_knockback_speed
+	var force := npc_data.hurt_knockback_speed
+	if source != null and source.get_meta(&"charged", false):
+		force *= 1.5
+	_hurt_knockback_velocity = reaction_direction * force
 	current_move_direction = Vector2.ZERO
 	_emit_blood_particles(reaction_direction)
 
 func clear_hit_reaction() -> void:
 	_hurt_knockback_velocity = Vector2.ZERO
-
-## Seconds an attack swing winds up before its hit box turns on.
-func attack_windup_time() -> float:
-	return npc_data.attack_windup
 
 ## Seconds a hit staggers this actor, at most the hurt animation.
 func hurt_stun_time() -> float:
@@ -500,19 +507,120 @@ func is_fighting_monster() -> bool:
 	return has_enemy_target() and _target.is_in_group(&"enemies")
 
 func consume_melee_hit(target: BaseActor) -> bool:
+	if npc_data.ai_enabled and target.is_in_group(&"enemies"):
+		return false
 	if is_in_group(&"town_guards") and target != _target:
 		return false
 	return super.consume_melee_hit(target)
+
+## Monsters can close from any bearing. Enforcement keeps the resident side approach.
+func in_striking_distance(point: Vector2) -> bool:
+	if not npc_data.ai_enabled:
+		return is_in_lateral_attack_position(point)
+	var distance := global_position.distance_to(point)
+	return distance >= 1.0 and distance <= npc_data.attack_range + 0.02
+
+func begin_strike() -> void:
+	var direction := Vector2.LEFT if facing == Facing.LEFT else Vector2.RIGHT
+	if has_enemy_target():
+		direction = global_position.direction_to(_target.global_position)
+	aim_melee(direction, npc_data.attack_range + 1.0, npc_data.strike_width)
+	_breakaway = Vector2.ZERO
+	play_timed_animation(&"attack", strike_duration())
+	show_melee_phase(&"windup")
+	velocity = Vector2.ZERO
+
+func strike_duration() -> float:
+	return npc_data.attack_windup + npc_data.strike_active + npc_data.strike_recovery
+
+func advance_strike(elapsed: float, delta: float) -> void:
+	var cut := elapsed - npc_data.attack_windup
+	var active := cut >= -0.00001 and cut < npc_data.strike_active
+	if active != _attack_hitbox_enabled:
+		set_hitbox_enabled(active)
+	if active:
+		show_melee_phase(&"swing", cut / npc_data.strike_active)
+	elif cut < 0:
+		show_melee_phase(&"windup", elapsed / npc_data.attack_windup)
+	else:
+		show_melee_phase(&"")
+	# Commit to the original direction. A sidestep during windup can dodge the blow.
+	var motion := Vector2.ZERO
+	if active and npc_data.ai_enabled:
+		motion = melee_direction * npc_data.strike_step_speed
+	elif cut >= npc_data.strike_active and npc_data.breakaway_speed > 0.0:
+		if _breakaway == Vector2.ZERO:
+			_pursuit.reset(self)
+			_breakaway_sign *= -1.0
+			_breakaway = -melee_direction.rotated(_breakaway_sign * 0.68) * npc_data.breakaway_speed
+		motion = _breakaway
+		if movement_navigation != null:
+			motion = movement_navigation.steer(movement_id, global_position, motion, delta)
+	apply_velocity(motion)
+
+func _drop_target() -> void:
+	_target = null
+	_pursuit.reset(self)
+	current_move_direction = Vector2.ZERO
+
+## Follow the last visible point briefly. A lost or distant quarry cannot drag
+## a pack across the world or keep its approach slots reserved.
+func _hunt(delta: float) -> StringName:
+	var home_distance := global_position.distance_to(spawn_position)
+	if has_enemy_target() and home_distance > npc_data.leash_distance and not _returning:
+		_drop_target()
+		_returning = true
+		patrol_target = spawn_position
+		_search_left = 0.0
+	if _returning:
+		if home_distance > maxf(npc_data.roam_radius, 8.0) and not has_reached_patrol_target():
+			return &"run"
+		_returning = false
+		_last_seen = Vector2.INF
+	if has_enemy_target():
+		var victim := _target as BaseActor
+		if victim != null and (victim.health <= 0 or victim.world_space != world_space):
+			_drop_target()
+		elif global_position.distance_to(_target.global_position) > npc_data.lose_interest_range:
+			_drop_target()
+		elif not _has_sight_line(_target):
+			_drop_target()
+			# Assign once. The patrol route snaps this to a walkable grid point.
+			patrol_target = _last_seen
+			_search_left = npc_data.search_time
+	if not has_enemy_target():
+		_refresh_target()
+	if has_enemy_target():
+		_last_seen = _target.global_position
+		_search_left = 0.0
+		return &""
+	if _search_left > 0.0:
+		_search_left = maxf(0.0, _search_left - delta)
+		if _search_left > 0.0 and not has_reached_patrol_target():
+			return &"run"
+		_search_left = 0.0
+	if _last_seen == Vector2.INF:
+		return &""
+	_last_seen = Vector2.INF
+	_pursuit.reset(self)
+	if home_distance > maxf(npc_data.roam_radius + 12.0, 32.0):
+		_returning = true
+		patrol_target = spawn_position
+		return &"run"
+	return &"idle"
 
 func update_enemy_ai(delta: float) -> StringName:
 	if not npc_data.ai_enabled and not has_enemy_target():
 		return &""
 
-	_attack_cooldown_remaining = maxf(_attack_cooldown_remaining - delta, 0.0)
-	_refresh_target()
-	if _target == null:
-		_pursuit.reset(self)
-		return &""
+	if npc_data.ai_enabled:
+		var action := _hunt(delta)
+		if not action.is_empty() or not has_enemy_target():
+			return action
+	else:
+		_refresh_target()
+		if not has_enemy_target():
+			return &""
 
 	var target_position := _target.global_position
 	var target_offset := target_position - global_position
@@ -523,7 +631,7 @@ func update_enemy_ai(delta: float) -> StringName:
 		current_move_direction = Vector2.ZERO
 		return &"idle"
 
-	var in_attack_position: bool = is_in_lateral_attack_position(target_position) \
+	var in_attack_position: bool = in_striking_distance(target_position) \
 		and has_clear_melee_path(_target)
 	_pursuit.prepare(self, _target, delta, in_attack_position)
 	if in_attack_position and _pursuit.may_attack():
@@ -536,14 +644,14 @@ func update_enemy_ai(delta: float) -> StringName:
 	if movement_navigation != null and _pursuit.holding(global_position):
 		current_move_direction = Vector2.ZERO
 		return &"idle"
-	if movement_navigation == null and not can_see_target(_target):
+	if not npc_data.ai_enabled and movement_navigation == null and not can_see_target(_target):
 		if target_distance > npc_data.detection_range:
 			_target = null
 			current_move_direction = Vector2.ZERO
 			return &"idle"
 		return &""
 
-	current_move_direction = _get_direction_to_lateral_attack_position(target_position)
+	current_move_direction = global_position.direction_to(_approach_point(target_position))
 	_set_facing_toward_target(target_position)
 	return &"run"
 
@@ -553,11 +661,11 @@ func get_enemy_chase_direction() -> Vector2:
 		return Vector2.ZERO
 
 	var target_position := _target.global_position
-	if is_in_lateral_attack_position(target_position):
+	if in_striking_distance(target_position):
 		current_move_direction = Vector2.ZERO
 		return Vector2.ZERO
 
-	current_move_direction = _get_direction_to_lateral_attack_position(target_position)
+	current_move_direction = global_position.direction_to(_approach_point(target_position))
 	_set_facing_toward_target(target_position)
 	return current_move_direction
 
@@ -568,7 +676,7 @@ func get_enemy_chase_velocity(delta: float) -> Vector2:
 	if direction == Vector2.ZERO or delta <= 0.0:
 		return Vector2.ZERO
 	# Reach the slot without stepping past it, including when spacing equals attack range.
-	var distance := global_position.distance_to(get_lateral_attack_position(_target.global_position))
+	var distance := global_position.distance_to(_approach_point(_target.global_position))
 	return direction * minf(current_run_speed(), distance / delta)
 
 func has_enemy_target() -> bool:
@@ -576,7 +684,7 @@ func has_enemy_target() -> bool:
 
 func try_start_enemy_attack() -> bool:
 	if not has_enemy_target() or _attack_cooldown_remaining > 0 or not _pursuit.may_attack() \
-		or not is_in_lateral_attack_position(_target.global_position) or not has_clear_melee_path(_target):
+		or not in_striking_distance(_target.global_position) or not has_clear_melee_path(_target):
 		return false
 	current_move_direction = Vector2.ZERO
 	set_facing_from_direction(_target.global_position - global_position)
@@ -678,6 +786,9 @@ func can_see_target(target: Node2D) -> bool:
 	if distance > npc_data.detection_range:
 		return false
 
+	return _has_sight_line(target)
+
+func _has_sight_line(target: Node2D) -> bool:
 	if not npc_data.require_line_of_sight:
 		return true
 
@@ -1025,12 +1136,10 @@ func _refresh_target() -> void:
 	if _target != null:
 		_target_attack_side_sign = _get_attack_side_sign(_target.global_position)
 
-func _get_direction_to_lateral_attack_position(target_position: Vector2) -> Vector2:
-	var attack_position := get_lateral_attack_position(target_position)
-	var offset := attack_position - global_position
-	# Attack readiness owns arrival tolerance; proximity alone can still be too close,
-	# out of range or vertically misaligned.
-	return offset.normalized()
+func _approach_point(point: Vector2) -> Vector2:
+	if npc_data.ai_enabled:
+		return point + point.direction_to(global_position) * get_combat_approach_distance(_target)
+	return get_lateral_attack_position(point)
 
 func _get_attack_side_offset() -> float:
 	var preferred_offset := maxf(npc_data.attack_side_offset, npc_data.soft_collision_distance)
@@ -1051,7 +1160,7 @@ func _get_attack_side_sign(target_position: Vector2) -> int:
 
 func _set_facing_toward_target(target_position: Vector2) -> void:
 	var target_offset := target_position - global_position
-	if not is_zero_approx(target_offset.x):
+	if not target_offset.is_zero_approx():
 		set_facing_from_direction(target_offset)
 		return
 

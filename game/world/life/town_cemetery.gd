@@ -15,14 +15,6 @@ var _art := RegionArt.new()
 func _ready() -> void:
 	y_sort_enabled = true
 	residents.sort()
-	_art.prop(self, "signpost", Vector2(-100, 344))
-	# Old weathered markers and wild flowers stand east of the resident plots.
-	for index: int in range(5):
-		_art.prop(self, STONES[index % STONES.size()], Vector2(-136, 248 + index * 22),
-			index % 2 == 1)
-	for foot: Vector2 in [Vector2(-288, 236), Vector2(-292, 384), Vector2(-150, 384),
-		Vector2(-214, 236)]:
-		_art.cover(self, "flowers", foot)
 
 func plot_for(id: String) -> Vector2:
 	var index: int = maxi(0, residents.find(id))

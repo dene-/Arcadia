@@ -15,6 +15,7 @@ enum Facing {
 	RIGHT,
 }
 
+const Feedback = preload("res://game/actors/combat/melee_feedback.gd")
 ## Heading up the screen above this sine turns the actor to show its back.
 const UP_FACING_ENTER: float = 0.5
 ## Heading below this sine brings the front view back.
@@ -35,8 +36,12 @@ var world_space_label: String = "Rekala"
 var movement_navigation: TownNavigation
 var movement_id: String = ""
 
+var melee_direction := Vector2.RIGHT
+var feedback: Feedback
+var _melee_query := PhysicsShapeQueryParameters2D.new()
 var _attack_hitbox_enabled: bool = false
 var _current_attack_damage: int = 1
+var _rest_size: Vector2
 var _hit_box_shape_base_position: Vector2 = Vector2.ZERO
 var _sprite_frames: SpriteFrames
 var _hit_targets: Dictionary[int, bool] = {}
@@ -50,6 +55,8 @@ var _hit_flash_remaining: float = 0.0
 
 func _physics_process(delta: float) -> void:
 	state_machine.physics_update(delta)
+	if _attack_hitbox_enabled and health > 0 and hit_box.monitorable:
+		_sample_melee()
 	_update_sprite_tint(delta)
 
 func setup_actor(
@@ -75,6 +82,14 @@ func setup_actor(
 	animated_sprite.sprite_frames = _sprite_frames
 
 	_hit_box_shape_base_position = hit_box_shape.position
+	hit_box_shape.shape = hit_box_shape.shape.duplicate()
+	_rest_size = (hit_box_shape.shape as RectangleShape2D).size
+	_melee_query.collide_with_areas = true
+	_melee_query.collide_with_bodies = false
+	feedback = Feedback.new()
+	feedback.name = "MeleeFeedback"
+	add_child(feedback)
+	attack_connected.connect(feedback.spark)
 	if combat_layers != null:
 		hit_box.collision_layer = combat_layers.hit_box_layer
 		hit_box.collision_mask = combat_layers.hit_box_mask
@@ -104,6 +119,63 @@ func set_hitbox_enabled(enabled: bool) -> void:
 	# a swing can deliver contact only after deactivation, too late to accept the hit.
 	hit_box_shape.set_deferred("disabled", not enabled)
 
+## Lock the weapon to the committed direction. Scene shapes are shared resources,
+## so each actor owns its own mutable rectangle.
+func aim_melee(direction: Vector2, reach: float, width: float, charged: bool = false) -> void:
+	melee_direction = direction.normalized()
+	if melee_direction == Vector2.ZERO:
+		melee_direction = Vector2.LEFT if facing == Facing.LEFT else Vector2.RIGHT
+	if absf(melee_direction.x) > 0.01:
+		facing = Facing.LEFT if melee_direction.x < 0 else Facing.RIGHT
+	set_vertical_facing(melee_direction)
+	var blade := hit_box_shape.shape as RectangleShape2D
+	blade.size = Vector2(reach - 1.0, width)
+	hit_box_shape.rotation = melee_direction.angle()
+	hit_box_shape.position = melee_direction * (reach + 1.0) * 0.5
+	feedback.direction = melee_direction
+	feedback.reach = reach
+	feedback.charged = charged
+	feedback.hostile = is_in_group(&"enemies")
+
+## Sample the actual weapon rectangle on each live physics tick. Area-entered
+## alone misses continuous overlap on a re-swing or after invulnerability ends.
+func _sample_melee() -> void:
+	_melee_query.shape = hit_box_shape.shape
+	_melee_query.transform = hit_box_shape.global_transform
+	_melee_query.collision_mask = hit_box.collision_mask
+	for result: Dictionary in get_world_2d().direct_space_state.intersect_shape(_melee_query):
+		var area := result.collider as Area2D
+		if area == null or area == hurt_box or not area.monitoring \
+				or (area.collision_mask & hit_box.collision_layer) == 0:
+			continue
+		var receiver := area.get_parent() as BaseActor
+		if receiver == null or receiver.hurt_box != area or receiver.health <= 0:
+			continue
+		# A wide hurt box can graze the blade from behind the wielder.
+		if melee_direction.dot(receiver.global_position - global_position) > 0.0:
+			receiver._accept_contact(hit_box)
+
+func show_melee_phase(phase: StringName, progress: float = 0.0) -> void:
+	feedback.show_phase(phase, progress)
+
+func finish_melee() -> void:
+	set_hitbox_enabled(false)
+	show_melee_phase(&"")
+	(hit_box_shape.shape as RectangleShape2D).size = _rest_size
+	_update_hit_box_facing()
+
+## Fit a one-shot clip to a physics-timed attack, including species-specific sheets.
+func play_timed_animation(clip: StringName, seconds: float) -> void:
+	var resolved := _directional_animation(resolve_animation_name(clip))
+	if resolved.is_empty():
+		return
+	var duration := 0.0
+	for frame: int in _sprite_frames.get_frame_count(resolved):
+		duration += _sprite_frames.get_frame_duration(resolved, frame)
+	duration /= _sprite_frames.get_animation_speed(resolved)
+	animated_sprite.stop()
+	play_animation(clip, true, duration / maxf(seconds, 0.01))
+
 func apply_velocity(next_velocity: Vector2) -> void:
 	velocity = next_velocity
 	move_and_slide()
@@ -120,7 +192,8 @@ func has_clear_melee_path(target: Node2D) -> bool:
 ## The receiver consumes contact once per swing, including exit/re-entry caused by sliding.
 func consume_melee_hit(target: BaseActor) -> bool:
 	var id: int = target.get_instance_id()
-	if not _attack_hitbox_enabled or _hit_targets.has(id) or not has_clear_melee_path(target):
+	if not _attack_hitbox_enabled or _hit_targets.has(id) or target.is_invulnerable() \
+			or target.health <= 0 or not has_clear_melee_path(target):
 		return false
 	_hit_targets[id] = true
 	attack_connected.emit(target.hurt_box)
@@ -205,6 +278,8 @@ func _connect_actor_signals() -> void:
 		state_machine.transitioned.connect(_on_state_machine_transitioned)
 
 func _update_hit_box_facing() -> void:
+	hit_box_shape.rotation = 0.0
+	melee_direction = Vector2.LEFT if facing == Facing.LEFT else Vector2.RIGHT
 	var horizontal_offset := absf(_hit_box_shape_base_position.x)
 	if facing == Facing.LEFT:
 		horizontal_offset *= -1.0
@@ -293,6 +368,13 @@ func _on_state_machine_transitioned(current_state: StringName, _previous_state: 
 	state_changed.emit(current_state)
 
 func _on_hurt_box_area_entered(area: Area2D) -> void:
+	# Actor contact is resolved synchronously during its active window. Keep
+	# external hazards on the normal Area2D signal path.
+	if area.has_meta("owner") and area.get_meta("owner") is BaseActor:
+		return
+	_accept_contact(area)
+
+func _accept_contact(area: Area2D) -> void:
 	if state_machine.is_in_state(&"dead") or is_invulnerable():
 		return
 

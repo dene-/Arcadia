@@ -1,0 +1,13 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://game/world/region/windmill.gd" id="1_script"]
+
+[node name="Windmill" type="AnimatedSprite2D"]
+centered = false
+script = ExtResource("1_script")
+
+[node name="Base" type="StaticBody2D" parent="."]
+collision_mask = 0
+
+[node name="CollisionPolygon2D" type="CollisionPolygon2D" parent="Base"]
+polygon = PackedVector2Array(-18, -18, 18, -18, 18, -7, 12, 0, -12, 0, -18, -7)
