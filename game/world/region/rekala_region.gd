@@ -23,6 +23,8 @@ const PILLAR_SPOTS: Array[Vector2] = [Vector2(-40, -8), Vector2(40, -8), Vector2
 @export var preview_in_editor: bool = true
 @export var town_life_enabled: bool = true
 @export_tool_button("Rebuild region preview") var rebuild_preview: Callable = rebuild
+## Headless simulations advance independently of the real-time audio mixer.
+var audio_enabled: bool = DisplayServer.get_name() != "headless"
 var layout := RegionLayout.new()
 var generated: Node2D
 
@@ -94,6 +96,12 @@ func rebuild() -> void:
 		camera.limit_right = RegionLayout.BOUNDS.end.x * 8
 		camera.limit_top = RegionLayout.BOUNDS.position.y * 8
 		camera.limit_bottom = RegionLayout.BOUNDS.end.y * 8
+		if audio_enabled:
+			var audio := preload("res://game/audio/world_audio.gd").new()
+			audio.name = "WorldAudio"
+			audio.listener = player
+			audio.area.layout = layout
+			generated.add_child(audio)
 		print("Rekala region: seed %s, %s trees, %s enemies" %
 			[world_seed, layout.trees.size(), layout.enemies.size()])
 

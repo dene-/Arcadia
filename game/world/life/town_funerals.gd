@@ -1,6 +1,8 @@
 class_name TownFunerals
 extends Node
 
+signal recovery_changed(event: StringName, npc: BaseNpc)
+
 ## Scene adapter for bodies: draws remains and graves, gates discovery on perception, and starts
 ## each participant's NpcRecoveryTask through its brain. TownDeaths owns every lifecycle change;
 ## the tasks make them through its intent API using the services provided here.
@@ -236,6 +238,8 @@ func _assess_scene(space: StringName, point: Vector2, id: String) -> StringName:
 
 func _recovery_event(event: StringName, id: String, other: String, npc_id: String) -> void:
 	var npc: BaseNpc = _actor(npc_id)
+	if npc != null:
+		recovery_changed.emit(event, npc)
 	match event:
 		&"reported":
 			var guard: BaseNpc = _actor(other)

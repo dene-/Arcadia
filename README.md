@@ -33,6 +33,12 @@ Run script checks for changed `.gd` files and a short smoke test after scene, re
 
 See [Godot testing](docs/godot_testing.md) for test authoring and validation.
 
+## Sound
+
+Press **F4** to adjust the music, ambience, weather, footsteps, combat, voices,
+world effects and interface volume. **Esc** closes the mixer and saves the levels.
+See [audio generation and tests](tools/audio/README.md).
+
 ## Talking to residents
 
 The town runs offline by default. Press **E** near a resident. Click a reply or select

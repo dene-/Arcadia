@@ -61,4 +61,4 @@ func _ensure_generator_stream() -> void:
 	generator.mix_rate = SPEECH_SOUND_MIX_RATE
 	generator.buffer_length = 0.08
 	stream = generator
-	bus = &"Master"
+	bus = &"Voices"

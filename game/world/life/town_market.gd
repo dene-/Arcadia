@@ -1,5 +1,7 @@
 extends RefCounted
 
+signal sale_completed(seller: BaseNpc, stall: int)
+
 ## Each counter sells a different seasonal form of the economy's food portion.
 const SELLERS := TownResidentSchedule.STALLHOLDERS
 const GOODS: Dictionary = {
@@ -182,6 +184,7 @@ func serve(id: String, activity: StringName, minutes: float) -> bool:
 	_index_sale(sale)
 	_displays[index].exchange()
 	var speaker: BaseNpc = _actors[seller]
+	sale_completed.emit(speaker, index)
 	if _speech.audible(speaker) and speaker.reserve_spoken_reaction():
 		var line: String = NpcLocalDialogue.handover(_world, seller, sale.product)
 		if speaker.show_spoken_reaction(line):

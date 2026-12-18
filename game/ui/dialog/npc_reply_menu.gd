@@ -118,6 +118,8 @@ func dismiss() -> void:
 		_tag.position = _tag_origin
 
 func _select(index: int) -> void:
+	if index != _cursor and is_inside_tree():
+		get_tree().call_group(&"audio_mix", &"ui", "tick", -19.0)
 	_cursor = index
 	var pages: int = ceili(float(_replies.size()) / PAGE_SIZE)
 	for i: int in _buttons.size():
@@ -240,6 +242,8 @@ func _page_input(event: InputEvent) -> void:
 		_page_step = -1 if event.position.x < 14 else 1
 
 func _next_page(step: int) -> void:
+	if is_inside_tree():
+		get_tree().call_group(&"audio_mix", &"ui", "page")
 	var pages: int = ceili(float(_replies.size()) / PAGE_SIZE)
 	_page = posmod(_page + step, maxi(pages, 1))
 	_select(0)

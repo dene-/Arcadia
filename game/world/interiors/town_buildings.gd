@@ -5,6 +5,7 @@ extends Node2D
 ## It is the brain's travel executor: each journey belongs to one task id, so a late cancel or
 ## state query from an older task can never touch a newer journey.
 signal player_space_changed
+signal door_crossed(actor: BaseActor, previous: StringName, point: Vector2)
 
 var seed_value: int
 var rooms: Dictionary[StringName, NpcInterior] = {}
@@ -229,13 +230,18 @@ func _next_leg(npc: BaseNpc, id: String) -> void:
 func _transfer(actor: BaseActor, id: String, space: StringName, point: Vector2) -> bool:
 	var safe_point: Vector2 = navigation_for(space).landing(actor, point)
 	if safe_point == Vector2.INF:
+		if actor is BasePlayer:
+			get_tree().call_group(&"audio_mix", &"ui", "reject")
 		return false
+	var previous := actor.world_space
+	var old_point := actor.global_position
 	navigation_for(actor.world_space).release(id)
 	actor.world_space = space
 	actor.world_space_label = "Rekala" if space == &"outdoors" else rooms[space].space_label
 	actor.global_position = safe_point
 	actor.velocity = Vector2.ZERO
 	actor.reset_physics_interpolation()
+	door_crossed.emit(actor, previous, old_point)
 	navigation_for(space).register(id, actor)
 	if actor is BaseNpc:
 		actor.life_revision += 1

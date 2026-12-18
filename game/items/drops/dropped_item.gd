@@ -22,6 +22,7 @@ const InventoryDataResource = preload("res://game/items/inventory/inventory_data
 
 var _item: DropItemDataResource
 var _can_pick_up: bool = false
+var _last_full_frame := -2
 var _pickup_delay_token: int = 0
 
 @onready var icon_sprite: Sprite2D = $IconSprite
@@ -45,8 +46,22 @@ func collect_into(inventory: InventoryDataResource) -> bool:
 		return false
 
 	var previous_count := count
+	var slots_before := inventory.get_used_slot_count()
 	var remaining := inventory.add_item(item, count)
 	count = remaining
+	if is_inside_tree():
+		var cue := "ear" if item.item_id == &"goblin_ear" else "tusk"
+		if remaining == previous_count:
+			# The player retries every physics tick. Warn only once per overlap.
+			var frame := Engine.get_physics_frames()
+			var repeated := frame <= _last_full_frame + 1
+			_last_full_frame = frame
+			if repeated:
+				return false
+			cue = "reject"
+		elif slots_before == inventory.get_used_slot_count():
+			cue = "merge"
+		get_tree().call_group(&"audio_mix", &"ui", cue)
 	if count <= 0:
 		queue_free()
 		return true

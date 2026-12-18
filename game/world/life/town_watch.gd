@@ -1,6 +1,8 @@
 class_name TownWatch
 extends Node
 
+signal enforcement_changed(guard: BaseNpc, status: String)
+
 ## Scene adapter: perception -> saved evidence -> the guard's NpcGuardTask -> actor mechanics.
 ## The watch records what each guard perceives (justice reports, sightings, heard disturbances)
 ## and serves it to that guard's task, which decides where to go and whom to stop; the brain's
@@ -126,6 +128,7 @@ func _notice(guard: BaseNpc, id: String, suspect: BaseActor, kind: String) -> vo
 	life.encounters.interrupt(id)
 	guard.life_context.enforcement = life.save_game.justice.known_to(id)
 	if before.get("status") != report.status:
+		enforcement_changed.emit(guard, report.status)
 		var lines: Array[String] = COMBAT_WARNINGS if report.status == "combat" else WEAPON_WARNINGS
 		speech.say(guard, "warn", WARNING_EVENTS.get(kind, "The player is threatening townsfolk nearby."), "sight",
 			lines[abs(hash(id)) % lines.size()], null, true)
@@ -148,6 +151,7 @@ func _accept_surrender(player: BasePlayer) -> void:
 			continue
 		var id: String = String(guard.get_npc_profile().npc_id)
 		if life.save_game.justice.surrender(id, "player", life.save_game.life.minute):
+			enforcement_changed.emit(guard, "surrendered")
 			guard.life_revision += 1
 			guard.life_context.enforcement = life.save_game.justice.known_to(id)
 			speech.say(guard, "acknowledge", "The player surrendered to me.", "sight",

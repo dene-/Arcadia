@@ -4,6 +4,7 @@ extends CharacterBody2D
 ## Shared CharacterBody2D mechanics for player and NPC actor scenes.
 
 signal state_changed(new_state: StringName)
+signal swing_started
 signal attack_connected(target: Area2D)
 signal hurtbox_triggered(source: Area2D)
 signal health_changed(current_health: int, max_health: int)
@@ -95,6 +96,7 @@ func _exit_tree() -> void:
 func set_hitbox_enabled(enabled: bool) -> void:
 	if enabled and not _attack_hitbox_enabled:
 		_hit_targets.clear()
+		swing_started.emit()
 	_attack_hitbox_enabled = enabled
 	hit_box.set_meta("owner", self)
 	hit_box.set_meta("damage", _current_attack_damage)
