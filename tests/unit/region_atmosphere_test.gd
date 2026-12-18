@@ -22,7 +22,7 @@ func test_lamps_and_particles_follow_the_clock_and_door_changes() -> void:
 	assert_true(light.energy > dusk)
 	assert_eq(sky.ambient.color, RegionAtmosphere.NIGHT)
 	assert_eq(sky._motes.night, 1.0)
-	assert_eq(sky._shade.get_shader_parameter("strength"), 0.0)
+	assert_eq(sky._sun_shadows.self_modulate.a, 0.0)
 	sky.set_minute(23 * 60, true)
 	assert_false(light.enabled)
 	assert_false(sky._motes.visible)
@@ -33,7 +33,7 @@ func test_lamps_and_particles_follow_the_clock_and_door_changes() -> void:
 	sky.set_minute(1440 + 720)
 	assert_false(light.enabled)
 	assert_eq(sky.ambient.color, Color.WHITE)
-	assert_true(sky._shade.get_shader_parameter("strength") > 0.0)
+	assert_true(sky._sun_shadows.self_modulate.a > 0.0)
 	sky.free()
 
 func test_atmosphere_instances_do_not_share_clock_or_material_state() -> void:

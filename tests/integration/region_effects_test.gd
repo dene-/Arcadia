@@ -1,8 +1,8 @@
 extends SceneTree
 
 ## Requires a display and the local world packs. No world actors, saves or providers.
-const SIZE := Vector2i(128, 80)
-const PIVOTS: Array[Vector2i] = [Vector2i(40, 42), Vector2i(92, 42)]
+const SIZE := Vector2i(128, 112)
+const PIVOTS: Array[Vector2i] = [Vector2i(40, 46), Vector2i(92, 46)]
 var _failures: Array[String] = []
 
 func _initialize() -> void:
@@ -34,12 +34,17 @@ func _run() -> void:
 	normal.hide()
 	mirrored.hide()
 	await _check_shadows(view, sky)
+	await _check_overlap(view, sky, art, scene)
 	await _check_night(view, sky)
 	sky.set_minute(720.0)
-	sky._motes.hide()
+	# Isolate sprite pixels from shadows and motes for exact frame comparisons.
+	sky.hide()
 	normal.show()
 	mirrored.show()
-	await _check_wind(view)
+	var trees: Array[Sprite2D] = [normal, mirrored,
+		art.prop(scene, "willow", Vector2(40, 100)),
+		art.prop(scene, "willow", Vector2(92, 100), true)]
+	await _check_wind(view, trees, sky.canopy)
 	for failure: String in _failures:
 		push_error(failure)
 	print("Region effects failures: ", _failures)
@@ -64,6 +69,30 @@ func _check_shadows(view: SubViewport, sky: RegionAtmosphere) -> void:
 			if sample.r >= reference.get_pixel(0, 0).r - 0.05:
 				_failures.append("Missing projected tree shadow at %s, hour %d" % [foot, hour])
 		await _check_scales(view, reference, "shadow at hour %d" % hour)
+
+func _check_overlap(view: SubViewport, sky: RegionAtmosphere, art: RegionArt, scene: Node2D) -> void:
+	sky.set_minute(7 * 60)
+	sky._motes.hide()
+	var single: Image = await _capture(view, 1)
+	# Offset a second tree so the crowns intersect beyond the contact shading.
+	var offset := Vector2i(8, 0)
+	art.prop(scene, "tree", PIVOTS[0] + offset).hide()
+	var both: Image = await _capture(view, 1)
+	var overlap: int = 0
+	for y: int in range(7, 13):
+		for x: int in range(-28, 4):
+			var pixel := PIVOTS[0] + Vector2i(x, y)
+			var left := single.get_pixelv(pixel)
+			var right := single.get_pixelv(pixel - offset)
+			if left == single.get_pixel(0, 0) or left != right:
+				continue
+			overlap += 1
+			if both.get_pixelv(pixel) != left:
+				_failures.append("Overlapping shadows darkened the ground at %s" % pixel)
+				return
+	if overlap == 0:
+		_failures.append("No overlapping shadows in the test patch")
+	await _check_scales(view, both, "overlapping shadows")
 
 func _check_night(view: SubViewport, sky: RegionAtmosphere) -> void:
 	sky.lamp(Vector2(68, 34), 32.0)
@@ -90,30 +119,41 @@ func _check_scales(view: SubViewport, reference: Image, effect: String) -> void:
 		if frame.get_data() != enlarged.get_data():
 			_failures.append("Subpixel %s at %dx" % [effect, scale])
 
-func _check_wind(view: SubViewport) -> void:
-	var start := Time.get_ticks_msec()
+func _check_wind(view: SubViewport, trees: Array[Sprite2D], wind: ShaderMaterial) -> void:
+	# Use the original atlas sprites as the reference, including their outermost texels.
+	for tree: Sprite2D in trees:
+		tree.material = null
+	var still: Image = await _capture(view, 1)
+	for tree: Sprite2D in trees:
+		tree.material = wind
 	var first: Image = await _capture(view, 1)
-	var moved: Array[bool] = [false, false]
+	var moved: Array[bool] = []
+	moved.resize(trees.size())
+	moved.fill(false)
 	var frames: int = 0
-	while Time.get_ticks_msec() - start < 4200:
+	var start := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - start < 5200:
 		await create_timer(0.06).timeout
 		var frame: Image = await _capture(view, 1)
 		frames += 1
-		for i: int in range(PIVOTS.size()):
-			var foot := PIVOTS[i]
-			var crown := Rect2i(foot - Vector2i(12, 26), Vector2i(24, 16))
-			var trunk := Rect2i(foot - Vector2i(4, 3), Vector2i(8, 3))
-			var green: int = 0
-			for y: int in range(crown.position.y, crown.end.y):
-				for x: int in range(crown.position.x, crown.end.x):
-					var color := frame.get_pixel(x, y)
-					if color.g > color.r * 1.15:
-						green += 1
-			var fixed: bool = frame.get_region(trunk).get_data() == first.get_region(trunk).get_data()
-			if green < 120 or not fixed:
-				_failures.append("Tree %d vanished or trunk shifted on sample %d" % [i, frames])
+		for i: int in range(trees.size()):
+			var foot := Vector2i(trees[i].position)
+			var crown := Rect2i(foot - Vector2i(24, 44), Vector2i(48, 37))
+			var trunk := Rect2i(foot - Vector2i(12, 7), Vector2i(24, 7))
+			if frame.get_region(trunk).get_data() != still.get_region(trunk).get_data():
+				_failures.append("Tree %d trunk shifted on sample %d" % [i, frames])
 				return
-			if frame.get_region(crown).get_data() != first.get_region(crown).get_data():
+			var pixels := frame.get_region(crown).get_data()
+			var intact: bool = false
+			for dx: int in [-1, 0, 1]:
+				var source := Rect2i(crown.position + Vector2i(dx, 0), crown.size)
+				if pixels == still.get_region(source).get_data():
+					intact = true
+					break
+			if not intact:
+				_failures.append("Tree %d crown sheared or clipped on sample %d" % [i, frames])
+				return
+			if pixels != first.get_region(crown).get_data():
 				moved[i] = true
 	print("Wind samples: ", frames, ", canopies moved: ", moved)
 	if moved.has(false):

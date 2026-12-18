@@ -4,6 +4,7 @@ extends Node2D
 
 ## Scene-local materials keep the editor preview, live world and test viewports independent.
 const SHADOW: Shader = preload("res://game/world/region/effects/projected_shadow.gdshader")
+const CANOPY: Shader = preload("res://game/world/region/effects/canopy.gdshader")
 const WIND: Shader = preload("res://game/world/region/effects/wind.gdshader")
 const WINDOWS: Shader = preload("res://game/world/region/effects/window_light.gdshader")
 const NIGHT := Color(0.48, 0.53, 0.7)
@@ -14,6 +15,7 @@ var ambient := CanvasModulate.new()
 var canopy := ShaderMaterial.new()
 var grasses := ShaderMaterial.new()
 var crops := ShaderMaterial.new()
+var _sun_shadows := CanvasGroup.new()
 var _shade := ShaderMaterial.new()
 var _panes := ShaderMaterial.new()
 var _motes := AmbientMotes.new()
@@ -29,12 +31,16 @@ var _elapsed: float = 0.0
 
 func _init() -> void:
 	z_index = -2
-	canopy.shader = WIND
+	canopy.shader = CANOPY
 	grasses.shader = WIND
 	grasses.set_shader_parameter("amplitude", 0.95)
 	crops.shader = WIND
 	crops.set_shader_parameter("field", true)
 	crops.set_shader_parameter("amplitude", 1.25)
+	# One opaque silhouette mask for the whole sun. Apply its opacity once so
+	# overlapping casters never multiply the shade. Contacts stay underneath.
+	_sun_shadows.name = "SunShadows"
+	add_child(_sun_shadows)
 	_shade.shader = SHADOW
 	_panes.shader = WINDOWS
 	ambient.name = "Ambient"
@@ -61,7 +67,8 @@ func set_minute(value: float, indoors: bool = false) -> void:
 	_motes.queue_redraw()
 	_panes.set_shader_parameter("night", _night)
 	_shade.set_shader_parameter("projection", sun_projection(hour))
-	_shade.set_shader_parameter("strength", day * 0.34)
+	_sun_shadows.self_modulate.a = day * 0.34
+	_sun_shadows.visible = day > 0.0
 	_refresh_lamps()
 	set_process(_night > 0.0 and DisplayServer.get_name() != "headless")
 
@@ -108,7 +115,7 @@ func windmill(mill: AnimatedSprite2D) -> void:
 	shadow.offset = mill.offset
 	shadow.position = mill.position
 	shadow.material = _shade
-	add_child(shadow)
+	_sun_shadows.add_child(shadow)
 	shadow.play()
 	RenderingServer.canvas_item_set_custom_rect(shadow.get_canvas_item(), true,
 		Rect2(-150, -8, 300, 112))
@@ -125,7 +132,7 @@ func cast(item: Sprite2D, footprint: Vector2) -> void:
 	var shadow := _silhouette(item)
 	shadow.material = _shade
 	shadow.position = item.position
-	add_child(shadow)
+	_sun_shadows.add_child(shadow)
 	# Keep long projections visible even when the source has left the camera.
 	var extent := shadow.region_rect.size
 	RenderingServer.canvas_item_set_custom_rect(shadow.get_canvas_item(), true,

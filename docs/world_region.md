@@ -51,8 +51,9 @@ Homes and the school have interiors. Barns and stores are exterior scenery. Enem
 Use **Preview Hour** on the World node to inspect the light at different times without changing a save. In game, `TownLife` passes the saved clock and the player's indoor state to `Region/Atmosphere`. Entering a room restores the indoor tint and hides outdoor lights and particles. The HUD has its own canvas layer.
 
 - `game/world/region/effects/region_atmosphere.gd` shares materials within one region, caches stepped contact shadows by footprint and adds warm local lights to homes, lanterns and the forge.
-- `projected_shadow.gdshader` projects sprite silhouettes from their feet. It expands the drawing area and samples the shadow at whole game pixel centres, including at the diagonal edges.
-- `wind.gdshader` bends foliage and crops with a passing gust. Mirrored sprites have signed atlas widths. Keep their sampling bounds inside the source frame and the roots stationary.
+- `projected_shadow.gdshader` projects sprite silhouettes from their feet. It samples at whole game pixel centres, including at diagonal edges. The SunShadows canvas group combines opaque silhouettes before applying daylight opacity once. Contact shading stays separate.
+- `canopy.gdshader` moves each tree crown as a unit by up to one game pixel in either direction. The lowest seven pixels above the anchor stay fixed. Preserve the signed atlas width when compensating for mirrored trunks.
+- `wind.gdshader` bends low vegetation and crops with a passing gust.
 - `ambient_motes.gd` draws camera-visible patches of drifting pollen by day and blinking fireflies by night. The river attracts more fireflies.
 
 ## Verification
@@ -66,6 +67,6 @@ Use **Preview Hour** on the World node to inspect the light at different times w
 
 The second check requires the local art. It instantiates the real world with an isolated temporary save and disabled provider endpoints. It checks every resident and the 35 enemies, walkable bridge decks with closed sides, prop footprints, houses/water, unobstructed spawn spots for each household, open town gates, routes to doors, gathering points, kitchen gardens, the windmill and grave plots, intact swamp crops, the first encounter's distance from the west gate and a nearby enemy's chase decision. It never writes the player's save.
 
-The effects test needs a display and local art. It compares 3× and 6× shadows and night effects against a nearest-neighbour enlargement of a native frame, then checks the visibility, movement and trunk stability of both tree orientations.
+The effects test needs a display and local art. It compares 3× and 6× shadows and night effects against a nearest-neighbour enlargement of a native frame, checks that overlapping cast shadows have the same shade as one shadow, and compares moving crowns and stationary trunks to the original sprites in both orientations.
 
 The capture tool needs a display (omit `--headless`). It renders an overview plus a grid of 1920 × 1080 PNGs at the given camera zoom; pass `x,y` world positions after the zoom to capture specific spots. It uses the same isolated save and freezes actors.

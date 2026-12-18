@@ -2,7 +2,6 @@ shader_type canvas_item;
 render_mode unshaded;
 
 uniform vec2 projection = vec2(0.0, 0.25);
-uniform float strength = 0.25;
 varying vec2 original;
 varying vec2 ground;
 
@@ -28,5 +27,5 @@ void fragment() {
 		discard;
 	}
 	float coverage = texture(TEXTURE, texel * TEXTURE_PIXEL_SIZE).a;
-	COLOR = vec4(0.065, 0.07, 0.15, coverage * strength);
+	COLOR = vec4(0.065, 0.07, 0.15, step(0.5, coverage));
 }
