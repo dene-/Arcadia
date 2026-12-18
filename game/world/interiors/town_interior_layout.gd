@@ -114,9 +114,9 @@ const PROPS: Dictionary = {
 	"wall_shield": [RegionArt.TOWN, Rect2i(80, 200, 8, 8), Rect2()],
 }
 
-## Woven rugs in homesteads.png, using the same footprint as Towns II.
-const RUG_REGIONS: Array[Rect2i] = [Rect2i(0, 80, 24, 24), Rect2i(24, 80, 24, 24),
-	Rect2i(48, 80, 24, 24), Rect2i(72, 80, 24, 24), Rect2i(96, 80, 24, 24)]
+## Woven rugs in homesteads.png. The runners share their colour order.
+const RUG_REGIONS: Array[Rect2i] = [Rect2i(0, 104, 32, 24), Rect2i(32, 104, 32, 24),
+	Rect2i(64, 104, 32, 24), Rect2i(96, 104, 32, 24), Rect2i(128, 104, 32, 24)]
 ## Wall pictures of one width are interchangeable; a room's seed picks among them.
 const WALL_PICTURES: Array[Array] = [["frame_bright", "frame_night", "frame_sea"],
 	["portrait_b", "portrait_c", "frame_small"]]
@@ -144,8 +144,8 @@ const BUILDINGS: Dictionary = {
 			["bucket", Vector2(44, 22)], ["crate", Vector2(0, 24)], ["milk_can", Vector2(-36, 4)],
 			["bread", Vector2(-4, -4)]],
 		"rugs": [[1, Vector2(18, 20)], [3, Vector2(-18, 8)]],
-		"decor": [["herbs", -27], ["bottles", -2], ["portrait_c", 15]],
-		"windows": [[32, 1]],
+		"decor": [["herbs", -27], ["bottles", 5], ["portrait_c", 18]],
+		"windows": [[36, 1]],
 		"beds": [Vector2(24, -16)],
 		"meals": [Vector2(16, 0)],
 		"works": [Vector2(-24, 8)],
@@ -199,7 +199,7 @@ const BUILDINGS: Dictionary = {
 			["iron_stove", Vector2(12, 40)], ["stool", Vector2(20, 38)], ["cupboard", Vector2(64, 40)],
 			["plant_small", Vector2(36, 38)], ["anvil_block", Vector2(-20, 24)]],
 		"rugs": [[4, Vector2(32, 20), "runner"], [2, Vector2(40, -6), "runner"]],
-		"decor": [["wall_rack", -19], ["frame_night", 36], ["wall_shield", -2]],
+		"decor": [["wall_rack", -20], ["frame_night", 36], ["wall_shield", -3]],
 		"windows": [[14, 0], [58, 0]],
 		"beds": [Vector2(16, -24), Vector2(40, -24), Vector2(64, -24), Vector2(64, 16)],
 		"meals": [Vector2(24, 0), Vector2(48, 0), Vector2(24, 32), Vector2(48, 32)],
@@ -221,8 +221,8 @@ const BUILDINGS: Dictionary = {
 			["table", Vector2(56, 24)], ["side_cabinet_r", Vector2(69, 8)], ["chest", Vector2(56, 48)],
 			["washstand", Vector2(44, 46)]],
 		"rugs": [[3, Vector2(-40, 28)], [1, Vector2(8, 28)], [0, Vector2(56, 28)]],
-		"decor": [["herbs", -18], ["mugs", 28]],
-		"windows": [[6, 1], [56, 0]],
+		"decor": [["herbs", -10], ["mugs", 32]],
+		"windows": [[11, 1], [56, 0]],
 		"beds": [Vector2(56, -24)],
 		"meals": [Vector2(56, 8)],
 		"works": [Vector2(-40, -24)],
@@ -291,7 +291,7 @@ const BUILDINGS: Dictionary = {
 			["hay_bale", Vector2(-42, -24)], ["counter_cloth", Vector2(-40, 8)],
 			["table", Vector2(-20, 16)], ["plant", Vector2(4, -28)], ["chest", Vector2(-4, 40)],
 			["side_shelf_l_low", Vector2(-45, 0)]],
-		"rugs": [[0, Vector2(-20, 20)], [4, Vector2(32, 0)]],
+		"rugs": [[0, Vector2(-20, 20), "hide"], [4, Vector2(32, 0)]],
 		"decor": [["pelts", -10], ["portrait_b", 9]],
 		"windows": [[-36, 3], [30, 1]],
 		"beds": [Vector2(32, -16), Vector2(32, 24)],
@@ -325,8 +325,8 @@ const BUILDINGS: Dictionary = {
 			["bed", Vector2(48, 8)], ["crate", Vector2(52, -28)], ["footstool", Vector2(36, 28)],
 			["side_shelf_r_low", Vector2(53, 32)]],
 		"rugs": [[4, Vector2(-16, 20), "runner"], [3, Vector2(40, -8)]],
-		"decor": [["wall_swords", -19], ["wall_shield", 43]],
-		"windows": [[-44, 2], [19, 2]],
+		"decor": [["wall_swords", -20], ["wall_shield", 46]],
+		"windows": [[-44, 2], [25, 2]],
 		"beds": [Vector2(-40, -24), Vector2(-16, -24), Vector2(40, -24), Vector2(48, 8)],
 		"meals": [Vector2(-24, 0), Vector2(0, 0), Vector2(-32, 24), Vector2(-8, 24)],
 		"works": [Vector2(-40, -8), Vector2(8, -24)],
@@ -364,7 +364,7 @@ const BUILDINGS: Dictionary = {
 			["chest", Vector2(-64, -24)],
 			["plant_red", Vector2(8, 40)]],
 		"rugs": [[2, Vector2(-4, -11), "runner"]],
-		"decor": [["frame_sea", -37], ["bottles", 27], ["portrait_c", -9]],
+		"decor": [["frame_sea", -37], ["bottles", 33], ["portrait_c", -12]],
 		"windows": [[-58, 1], [7, 3], [51, 1]],
 		"works": [Vector2(0, -16)],
 		"seats": {"pupils": [Vector2(-40, 8), Vector2(-8, 8), Vector2(24, 8), Vector2(56, 8),
@@ -388,7 +388,7 @@ static func create(job: String, seed_value: int, id: String,
 	var shade: int = random.randi_range(0, RUG_REGIONS.size() - 1)
 	for entry: Array in plan.rugs:
 		rugs.append({"color": (int(entry[0]) + shade) % RUG_REGIONS.size(), "foot": entry[1],
-			"runner": entry.size() > 2 and entry[2] == "runner"})
+			"style": entry[2] if entry.size() > 2 else "rug"})
 	var decor: Array[Dictionary] = []
 	for entry: Array in plan.decor:
 		decor.append({"kind": _picture(entry[0], random), "x": entry[1]})

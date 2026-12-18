@@ -210,3 +210,26 @@ func test_public_seats_draw_under_their_occupants_at_every_named_place() -> void
 			for point: Vector2 in layout.seats[group]:
 				assert_eq(seats.count(point), 1, "%s stool missing or duplicated at %s" % [job, point])
 		room.free()
+
+func test_interior_furniture_preserves_authored_footprints_and_pixel_origins() -> void:
+	var atlas := Rect2i(Vector2i.ZERO, Vector2i(InteriorArt.ATLAS.get_size()))
+	for job: String in TownInteriorLayout.BUILDINGS:
+		var room := Node2D.new()
+		var layout: Dictionary = TownInteriorLayout.create(job, 99, job)
+		InteriorArt.new().build(room, layout, job)
+		var actual: Array[Rect2] = []
+		for child: Node in room.get_children():
+			if child is not Sprite2D:
+				continue
+			var origin: Vector2 = child.position + child.offset
+			assert_eq(origin, origin.round(), job + " has an off-grid sprite")
+			if child.texture == InteriorArt.ATLAS:
+				assert_true(atlas.encloses(Rect2i(child.region_rect)), job + " exceeds the atlas")
+			for body: Node in child.get_children():
+				if body is StaticBody2D:
+					var collision: CollisionShape2D = body.get_child(0)
+					var shape: RectangleShape2D = collision.shape
+					var center: Vector2 = child.position + body.position + collision.position
+					actual.append(Rect2(center - shape.size * 0.5, shape.size))
+		assert_eq(actual, TownInteriorLayout.footprints(layout), job + " has shifted furniture")
+		room.free()

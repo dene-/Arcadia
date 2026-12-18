@@ -10,19 +10,25 @@ const FLOOR_ROWS: Dictionary[String, int] = {
 const DISPLAYS: Array[String] = [
 	"herbs", "bottles", "bolts", "mugs", "silks", "hams", "pelts", "wheat",
 ]
-const STUCCO := "Minifantasy_TownsIIStuccoBuildingIndoorTileset.png"
-const PLANK := "Minifantasy_TownsIIWoodenPlankBuildingIndoorTileset.png"
-const PLASTER := Color("f6dcb4")
-const WAINSCOT := Color("bd896b")
-const GLOW := Rect2i(64, 0, 48, 48)
-const SHADE := Rect2i(0, 48, 32, 16)
-const LAMP := Rect2i(32, 48, 8, 16)
-const BOOK := Rect2i(56, 48, 8, 8)
-const LOAF := Rect2i(64, 48, 8, 8)
-const DISH := Rect2i(72, 48, 8, 8)
-const EMBERS := Rect2i(80, 48, 8, 8)
-const JEWELS := Rect2i(88, 48, 8, 8)
-const SLATE := Rect2i(96, 48, 8, 8)
+const GLOW := Rect2i(208, 0, 48, 48)
+const SHADE := Rect2i(208, 48, 32, 16)
+const LAMP := Rect2i(152, 48, 8, 16)
+const FURNITURE: Dictionary[String, Rect2i] = {
+	"bookcase": Rect2i(0, 160, 16, 24), "bookcase_full": Rect2i(16, 160, 16, 24),
+	"shelf_glass": Rect2i(128, 192, 16, 16), "cupboard": Rect2i(160, 192, 16, 16),
+	"pantry": Rect2i(160, 192, 16, 16), "shelf_wares": Rect2i(144, 192, 16, 16),
+	"board": Rect2i(80, 160, 24, 24), "hearth": Rect2i(104, 160, 24, 32),
+	"oven": Rect2i(0, 208, 24, 32), "stove": Rect2i(24, 208, 24, 32),
+	"chest": Rect2i(48, 208, 16, 16), "furnace": Rect2i(184, 208, 24, 32),
+	"table_papers": Rect2i(32, 144, 16, 16), "counter_ledger": Rect2i(48, 144, 16, 16),
+	"table_tools": Rect2i(64, 144, 16, 16), "table_cloth": Rect2i(80, 144, 16, 16),
+	"table_work": Rect2i(96, 144, 16, 16), "counter": Rect2i(112, 144, 16, 16),
+	"counter_kitchen": Rect2i(160, 144, 16, 16),
+}
+const WARES: Dictionary[String, Rect2i] = {
+	"jeweller": Rect2i(16, 144, 16, 16), "butcher": Rect2i(128, 144, 16, 16),
+	"furrier": Rect2i(144, 144, 16, 16),
+}
 
 var _plan: Dictionary
 var _bounds: Rect2i
@@ -34,54 +40,57 @@ func build(room: Node2D, plan: Dictionary, job: String) -> void:
 	name = "InteriorArt"
 	z_index = -6
 	room.add_child(self)
-	var setting: int = 0
+	var counts: Dictionary[String, int] = {}
 	for item: Dictionary in plan.props:
 		var kind: String = item.kind
 		var foot: Vector2 = item.foot
-		var prop: Array = TownInteriorLayout.PROPS[kind]
-		var sprite := _art.sprite(room, prop[0], prop[1], foot, prop[2])
+		var index: int = counts.get(kind, 0)
+		counts[kind] = index + 1
+		var sprite := _furnish(room, item, _region(job, kind, index))
 		sprite.name = kind.to_pascal_case()
-		match kind:
-			"stool", "seat", "stool_round", "footstool":
-				sprite.z_index = -2
-			"oven", "hearth", "furnace":
-				_sprite(sprite, EMBERS, Vector2(-4, -10))
-				_light(room, foot - Vector2(0, 6))
-			"stove":
-				_light(room, foot - Vector2(0, 5))
-			"table":
-				_sprite(sprite, LOAF if setting % 2 == 0 else DISH, Vector2(-4, -12))
-				setting += 1
-			"counter_cloth":
-				if job == "jeweller":
-					_sprite(sprite, JEWELS, Vector2(-3, -10))
-			"bench":
-				_sprite(sprite, BOOK if setting % 3 != 1 else SLATE, Vector2(-4, -10))
-				setting += 1
-			"board":
-				_sprite(sprite, SLATE, Vector2(-4, -11))
+		if kind in ["stool", "seat", "stool_round", "footstool"]:
+			sprite.z_index = -2
+		if kind in ["oven", "hearth", "furnace", "stove"]:
+			_light(room, foot - Vector2(0, 6))
 	for group: String in plan.seats:
 		for point: Vector2 in plan.seats[group]:
 			_seat(room, point, group == "pupils")
-	for side: int in [_bounds.position.x - 2, _bounds.end.x + 2]:
-		var point := Vector2(side, _lamp_height(side))
+	for side: int in [_bounds.position.x - 4, _bounds.end.x + 4]:
+		var point := Vector2(side, 0)
 		var lamp := _sprite(room, LAMP, point - Vector2(4, 8))
 		lamp.z_index = -3
 		_light(room, point)
 
-# Prefer a clear stretch of wall over hiding the lamp behind a shelf or headboard.
-func _lamp_height(side: int) -> int:
-	for y: int in [0, -12, 12, -24, 24]:
-		if y - 8 < _bounds.position.y or y + 8 > _bounds.end.y:
-			continue
-		var clear: bool = true
-		for item: Dictionary in _plan.props:
-			if absf(item.foot.x - side) <= 10 and item.foot.y >= y - 6 and item.foot.y <= y + 20:
-				clear = false
-				break
-		if clear:
-			return y
-	return 0
+func _region(job: String, kind: String, index: int) -> Rect2i:
+	if job == "watch_house" and kind == "table_tools":
+		return FURNITURE.table_work
+	match kind:
+		"bed":
+			var shade: int = 0 if _plan.rugs.is_empty() else _plan.rugs[0].color
+			return Rect2i((index + shade) % 5 * 16, 128, 16, 16)
+		"bench":
+			return Rect2i(128 + index % 3 * 16, 160, 16, 16)
+		"table":
+			if job == "dyer":
+				return Rect2i(176, 144, 16, 16)
+			if index == 0:
+				return Rect2i(0, 144, 16, 16)
+			return Rect2i(64 + (index - 1) % 4 * 16, 208, 16, 16)
+		"counter_cloth":
+			return WARES.get(job, Rect2i())
+	return FURNITURE.get(kind, Rect2i())
+
+# Both art sets sort at the original foot and share the plan's collision dimensions.
+func _furnish(room: Node2D, item: Dictionary, region: Rect2i) -> Sprite2D:
+	var prop: Array = TownInteriorLayout.PROPS[item.kind]
+	if not region.has_area():
+		return _art.sprite(room, prop[0], prop[1], item.foot, prop[2])
+	var sprite := _sprite(room, region, item.foot)
+	sprite.offset = Vector2(-region.size.x * 0.5, -region.size.y)
+	var size: Vector2 = prop[2].size
+	if size != Vector2.ZERO:
+		RegionArt.barrier(sprite, Vector2(0, -size.y * 0.5), size)
+	return sprite
 
 func _sprite(parent: Node2D, region: Rect2i, point: Vector2) -> Sprite2D:
 	var sprite := Sprite2D.new()
@@ -96,10 +105,10 @@ func _sprite(parent: Node2D, region: Rect2i, point: Vector2) -> Sprite2D:
 # People can approach a low stool from either side. Its top stays below the actor
 # and contact shadow even when steering stops a pixel short of the target.
 func _seat(room: Node2D, foot: Vector2, round_seat: bool) -> void:
-	var prop: Array = TownInteriorLayout.PROPS["stool_round" if round_seat else "stool"]
-	var stool := _art.sprite(room, prop[0], prop[1], foot)
+	var region := Rect2i(240 if round_seat else 232, 208, 8, 8)
+	var stool := _sprite(room, region, foot)
 	stool.name = "Stool"
-	stool.offset.y += 1
+	stool.offset = Vector2(-4, -6)
 	stool.z_index = -2
 
 func _light(room: Node2D, point: Vector2) -> void:
@@ -118,15 +127,17 @@ func _draw() -> void:
 	for prop: Dictionary in _plan.props:
 		if prop.kind in ["hay_bale", "sawhorse", "anvil", "furnace"]:
 			var metal: bool = prop.kind in ["anvil", "furnace"]
-			var debris := Rect2i(48 if metal else 40, 48, 8, 8)
+			var debris := Rect2i(160 if metal else 152, 208, 8, 8)
 			for offset: Vector2i in [Vector2i(-10, 1), Vector2i(1, 4), Vector2i(9, -3)]:
 				var point := Vector2i(prop.foot) + offset
 				if _bounds.encloses(Rect2i(point, debris.size)):
 					_stamp(debris, point)
 	for rug: Dictionary in _plan.rugs:
 		var region: Rect2i = TownInteriorLayout.RUG_REGIONS[rug.color]
-		if rug.runner:
-			region = Rect2i(rug.color % 3 * 40, 104 + (16 if rug.color >= 3 else 0), 40, 16)
+		if rug.style == "runner":
+			region = Rect2i(rug.color * 48, 240, 48, 16)
+		elif rug.style == "hide":
+			region = Rect2i(160, 104, 32, 24)
 		var origin := Vector2i(rug.foot) - Vector2i(region.size.x >> 1, region.size.y)
 		_stamp(region, origin.clamp(_bounds.position, _bounds.end - region.size))
 	for wall: Rect2 in TownInteriorLayout.partition_rects(_plan):
@@ -145,93 +156,76 @@ func _edge_shade(rect: Rect2i) -> void:
 	for width: int in [5, 3, 1]:
 		draw_rect(rect.grow(width).intersection(_bounds), Color(0.13, 0.04, 0.09, 0.12))
 
-# Use the pack's corner, skirting, door and window cuts at native scale. Both
-# wall finishes share a frame. Only the infill and the thin partitions change.
 func _walls() -> void:
 	var left: int = _bounds.position.x
 	var right: int = _bounds.end.x
 	var top: int = _bounds.position.y
 	var bottom: int = _bounds.end.y
-	var frame: Texture2D = _art.texture(STUCCO)
-	var timber: bool = _plan.wall == "plank"
-	var tint := WAINSCOT if timber else PLASTER
+	var panel: int = 0 if _plan.wall == "plank" else 32
 	for inset: int in [3, 2, 1]:
 		draw_rect(_bounds.grow(-inset), Color(0.13, 0.04, 0.09, 0.16), false, inset * 2)
-	# Keep the frame outside the navigable floor, including where furniture sits flush
-	# against a wall. The two 3 px corner strips line up with the pack's side rails.
-	for x: int in range(left, right, 8):
-		_panel(frame, x, top, Rect2i(40, 8, 8, 16), tint)
-	for side: int in [left - 3, right]:
-		var column: int = 32 if side < left else 53
-		_panel(frame, side, top, Rect2i(column, 8, 3, 16), tint)
-		for y: int in range(top, bottom, 8):
-			draw_texture_rect_region(frame, Rect2i(side, y, 3, 8), Rect2i(column, 24, 3, 8), tint)
-		draw_texture_rect_region(frame, Rect2i(side, bottom, 3, 16), Rect2i(column, 32, 3, 16), tint)
-	for x: int in range(left, right, 8):
-		draw_texture_rect_region(frame, Rect2i(x, bottom, 8, 16), Rect2i(40, 32, 8, 16), tint)
-		if timber:
-			for y: int in [top - 21, top - 14]:
-				draw_texture_rect_region(_art.texture(PLANK), Rect2i(x, y, 8, 7),
-					Rect2i(32, 15, 8, 7), Color(1.7, 1.55, 1.4))
-	# Keep the pack's side corners intact even when the door is just one cell in.
-	draw_texture_rect_region(frame, Rect2i(_plan.door_x - 6, bottom + 3, 12, 13),
-		Rect2i(22, 163, 12, 13))
+	# Keep all framing outside the floor. The stair fits between the corner posts
+	# even for doors one cell from the edge of the room.
+	for x: int in range(left, right, 32):
+		var width: int = mini(32, right - x)
+		_stamp(Rect2i(panel, 48, width, 24), Vector2i(x, top - 24))
+		_stamp(Rect2i(80, 48, width, 16), Vector2i(x, bottom))
+	for y: int in range(top - 24, bottom, 8):
+		_stamp(Rect2i(64, 48, 8, 8), Vector2i(left - 8, y))
+		_stamp(Rect2i(72, 48, 8, 8), Vector2i(right, y))
+	for side: int in [left - 8, right]:
+		var row: int = 48 if side < left else 64
+		_stamp(Rect2i(112, row, 8, 16), Vector2i(side, top - 24))
+		_stamp(Rect2i(120, row, 8, 16), Vector2i(side, bottom))
+	_stamp(Rect2i(128, 48, 16, 24), Vector2i(_plan.door_x - 8, bottom))
+	_stamp(Rect2i(184, 64, 16, 8), Vector2i(_plan.door_x - 8, bottom - 8))
 	for window: Array in _plan.windows:
-		draw_texture_rect_region(frame, Rect2i(window[0] - 4, top - 20, 8, 9), Rect2i(24, 139, 8, 9))
-		_stamp(Rect2i(window[1] * 16, 136, 16, 16), Vector2i(window[0] - 8, top - 23))
+		_stamp(Rect2i(window[1] * 24, 80, 24, 24), Vector2i(window[0] - 12, top - 23))
 	for picture: Dictionary in _plan.decor:
 		var rack: int = DISPLAYS.find(picture.kind)
 		if rack >= 0:
-			_stamp(Rect2i(rack * 16, 64, 16, 16), Vector2i(picture.x - 8, top - 23))
+			_stamp(Rect2i(rack * 16, 192, 16, 16), Vector2i(picture.x - 8, top - 23))
+		elif picture.kind == "wall_shield":
+			_stamp(Rect2i(176, 192, 16, 16), Vector2i(picture.x - 8, top - 22))
 		else:
 			var prop: Array = TownInteriorLayout.PROPS[picture.kind]
 			var size: Vector2i = prop[1].size
 			var point := Vector2i(picture.x, top - 15) - size / 2
+			var frame: int = 120 if size.x == 8 else 144
+			if picture.kind in ["wall_swords", "wall_rack"]:
+				_stamp(Rect2i(192, 192, 24, 16), Vector2i(picture.x - 12, top - 23))
+			else:
+				_stamp(Rect2i(frame, 80, 24, 16), Vector2i(picture.x - 12, top - 23))
 			draw_texture_rect_region(_art.texture(prop[0]), Rect2i(point, size), prop[1])
 
-# Repeat the plain centre band to fit the taller back wall without stretching pixels.
-func _panel(frame: Texture2D, x: int, top: int, region: Rect2i, tint: Color) -> void:
-	var width: int = region.size.x
-	draw_texture_rect_region(frame, Rect2i(x, top - 24, width, 16), region, tint)
-	for y: int in [top - 16, top - 12]:
-		draw_texture_rect_region(frame, Rect2i(x, y, width, 4), Rect2i(region.position.x, 12, width, 4), tint)
-	draw_texture_rect_region(frame, Rect2i(x, top - 8, width, 8), Rect2i(region.position.x, 16, width, 8), tint)
-
 func _partitions() -> void:
-	var frame: Texture2D = _art.texture(STUCCO)
-	var timber: bool = _plan.wall == "plank"
-	var tint := WAINSCOT if timber else PLASTER
 	for wall: Dictionary in _plan.partitions:
 		var at: int = wall.at * 8
 		for span: Vector2i in TownInteriorLayout.partition_spans(wall):
 			if wall.axis == "h":
-				for x: int in range(span.x, span.y):
-					draw_texture_rect_region(frame, Rect2i(x * 8, at, 8, 16), Rect2i(40, 8, 8, 16), tint)
+				for x: int in range(span.x, span.y, 3):
+					var width: int = mini(3, span.y - x) * 8
+					_stamp(Rect2i(128, 208, width, 16), Vector2i(x * 8, at))
 			else:
-				_upright(at, span, timber)
+				_upright(at, span)
 		if wall.axis == "h" and wall.has("gap"):
-			draw_texture_rect_region(frame, Rect2i(wall.gap * 8 - 8, at, 32, 16),
-				Rect2i(32, 88, 32, 16), tint)
+			_stamp(Rect2i(184, 48, 16, 16), Vector2i(wall.gap * 8, at))
 
-func _upright(x: int, span: Vector2i, timber: bool) -> void:
-	var texture: Texture2D = _art.texture(PLANK if timber else STUCCO)
-	var tile := Rect2i(64 if timber else 80, 48, 8, 8)
-	var tint := Color.WHITE if timber else PLASTER
+# The upright runs through the rail on the same centre line. Only free ends get caps.
+func _upright(x: int, span: Vector2i) -> void:
 	var top: int = span.x * 8
 	var end: int = span.y * 8
-	# Continue seamlessly into the horizontal rail, capping only exposed ends.
-	if top == _bounds.position.y:
-		draw_texture_rect_region(texture, Rect2i(x, top - 6, 8, 6), Rect2i(tile.position, Vector2i(8, 6)), tint)
 	for y: int in range(top, end, 8):
-		draw_texture_rect_region(texture, Rect2i(x, y, 8, 8), tile, tint)
+		_stamp(Rect2i(160, 48, 8, 8), Vector2i(x, y))
+	if top == _bounds.position.y:
+		_stamp(Rect2i(216, 208, 8, 8), Vector2i(x, top - 6))
+	else:
+		_stamp(Rect2i(168, 48, 8, 8), Vector2i(x, top - 1))
 	if end == _bounds.end.y:
-		draw_texture_rect_region(texture, Rect2i(x, end, 8, 3), Rect2i(tile.position, Vector2i(8, 3)), tint)
+		_stamp(Rect2i(208, 208, 8, 16), Vector2i(x, end))
 		return
 	for wall: Dictionary in _plan.partitions:
 		if wall.axis == "h" and wall.at == span.y and wall["to"] * 8 == x:
-			draw_texture_rect_region(_art.texture(STUCCO), Rect2i(x, end, 5, 16),
-				Rect2i(51, 8, 5, 16), WAINSCOT)
+			_stamp(Rect2i(224, 208, 8, 16), Vector2i(x, end))
 			return
-	# Use the short end face. A full two-cell face reads as a break in a thin wall.
-	var cap := Rect2i(tile.position.x, 59 if timber else 67, 8, 5)
-	draw_texture_rect_region(texture, Rect2i(x, end - 5, 8, 5), cap, tint)
+	_stamp(Rect2i(168, 48, 8, 8), Vector2i(x, end - 7))
