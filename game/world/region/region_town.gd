@@ -61,7 +61,7 @@ const COPSES: Array[Vector2i] = [
 	Vector2i(18, 31), Vector2i(-4, 32), Vector2i(-44, 14), Vector2i(-42, 16),
 	Vector2i(-43, -27), Vector2i(-41, -21), Vector2i(-43, -15), Vector2i(-41, -12),
 	Vector2i(-30, -7), Vector2i(-28, -25), Vector2i(-9, -11), Vector2i(-6, -13),
-	Vector2i(-27, -27), Vector2i(-10, -27), Vector2i(-7, -30),
+	Vector2i(-27, -27), Vector2i(-10, -27), Vector2i(-10, -31),
 	Vector2i(4, -15), Vector2i(20, -19), Vector2i(31, -17), Vector2i(34, -15),
 	Vector2i(49, -27), Vector2i(50, -23), Vector2i(47, -10), Vector2i(44, -10),
 	Vector2i(38, 0), Vector2i(41, 1), Vector2i(17, -8),
@@ -71,7 +71,7 @@ const COPSES: Array[Vector2i] = [
 	Vector2i(6, 14), Vector2i(11, 11), Vector2i(16, 19), Vector2i(19, 17),
 	Vector2i(6, 23), Vector2i(10, 23), Vector2i(8, 47), Vector2i(33, 48),
 	Vector2i(54, 35), Vector2i(52, 33), Vector2i(54, 30), Vector2i(55, 47),
-	Vector2i(-43, -9), Vector2i(-39, -10), Vector2i(-12, -28), Vector2i(-8, -31),
+	Vector2i(-43, -9), Vector2i(-39, -10), Vector2i(-12, -28), Vector2i(-8, -28),
 	Vector2i(-44, 30), Vector2i(-42, 42), Vector2i(-41, 47), Vector2i(-26, 21),
 	Vector2i(8, 22), Vector2i(17, 16), Vector2i(13, 9), Vector2i(53, 42),
 	Vector2i(40, -2), Vector2i(4, -18), Vector2i(51, -21), Vector2i(52, -19),
@@ -360,7 +360,9 @@ func _fences(parent: Node2D, layout: RegionLayout) -> void:
 	RegionArt.fence_line(cells, Vector2i(FENCE_LEFT, -6), Vector2i(-45, -6))
 	RegionArt.fence_line(cells, Vector2i(FENCE_LEFT, 10), Vector2i(-41, 10))
 	RegionArt.fence_line(cells, Vector2i(FENCE_RIGHT, 7), Vector2i(FENCE_RIGHT, 22))
-	RegionArt.fence_line(cells, Vector2i(36, 7), Vector2i(FENCE_RIGHT, 7))
+	# Keep the approach from the bridge open for the watch patrol and farm traffic.
+	RegionArt.fence_line(cells, Vector2i(36, 7), Vector2i(41, 7))
+	RegionArt.fence_line(cells, Vector2i(47, 7), Vector2i(FENCE_RIGHT, 7))
 	RegionArt.fence_line(cells, Vector2i(18, 49), Vector2i(24, 49))
 	RegionArt.fence_line(cells, Vector2i(34, 44), Vector2i(39, 44))
 	RegionArt.fence_line(cells, Vector2i(44, 39), Vector2i(50, 39))
