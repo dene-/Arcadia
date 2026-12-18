@@ -84,6 +84,10 @@ func ensure_person(id: String, seed_value: int, residents: Array[String], places
 func get_person(id: String) -> Dictionary:
 	return _people.get(id, {}).duplicate(true)
 
+## Capacity checks need only the destination, without copying a whole plan and social history.
+func planned_place(id: String) -> String:
+	return _people.get(id, {}).get("place", "")
+
 ## Saves the goal a resident just chose. Only what restoring a save needs is kept: `activity` and
 ## `place` rebuild the routine target, `until` when it is reconsidered, `since` how long the goal
 ## has run (goal frames), and `commitment_id` the commitment the goal serves (search resumption).
@@ -94,6 +98,9 @@ func select_activity(id: String, activity: Dictionary, duration: float) -> void:
 	var person: Dictionary = _people[id]
 	if person.activity != activity.kind or person.place != activity.place or not person.has("since"):
 		person.since = minute
+	person.erase("companion")
+	if activity.has("companion"):
+		person.companion = activity.companion
 	person.activity = activity.kind
 	person.place = activity.place
 	person.until = minute + clampf(duration, 5, 120)
@@ -242,6 +249,8 @@ static func _valid_person(person: Variant) -> bool:
 		if not _number(person.get(key)) or person[key] < 0:
 			return false
 	if person.has("since") and (not _number(person.since) or person.since < 0):
+		return false
+	if person.has("companion") and (not person.companion is String or person.companion.length() > 200):
 		return false
 	if not _valid_searches(person.get("searches", {})):
 		return false

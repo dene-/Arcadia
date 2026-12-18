@@ -195,19 +195,12 @@ func _process(delta: float) -> void:
 		if _routine_due(id) and npc.can_follow_routine() and not encounters.is_busy(id) \
 			and not _pending.has(id) and _pending.size() < max_decision_workers:
 			_plan_routine(npc, id)
-	# Rotate ordering deterministically so low-ID residents do not always initiate.
-	if not ids.is_empty():
-		var offset: int = int(save_game.life.minute) % ids.size()
-		for index: int in range(ids.size()):
-			var first: BaseNpc = _actors[ids[(index + offset) % ids.size()]]
-			if funerals.is_assigned(ids[(index + offset) % ids.size()]) or first.alert_response.active():
-				continue
-			for second_id: String in ids:
-				var second: BaseNpc = _actors[second_id]
-				if funerals.is_assigned(second_id) or second.alert_response.active():
-					continue
-				if first != second and first.can_speak_reaction() and second.can_speak_reaction():
-					encounters.consider(first, second)
+	var available: Array[BaseNpc] = []
+	for id: String in ids:
+		var npc: BaseNpc = _actors[id]
+		if not funerals.is_assigned(id) and not npc.alert_response.active() and npc.can_speak_reaction():
+			available.append(npc)
+	encounters.mingle(available)
 	_update_environment()
 	var hour: int = floori(save_game.life.minute / 60.0)
 	if hour != _maintained_hour:
@@ -472,6 +465,8 @@ func _plan_routine(npc: BaseNpc, id: String) -> void:
 	var preferred: Dictionary = NpcRoutinePlan.current(person.plan, save_game.life.minute)
 	if person.activity == "rest" and preferred.kind != "rest":
 		# Waking is a schedule obligation, independent of model latency or repeated REST choices.
+		if preferred.kind == "visit":
+			preferred = _options(id, preferred)[0]
 		save_game.life.select_activity(id, preferred, 20)
 		_trace(id, NpcDecisionTrace.GOAL, {"reason": "scheduled_wakeup", "selected": "PLAN"})
 		_request_routine(npc, id, preferred)
@@ -562,7 +557,7 @@ func _maintain_commitments(id: String) -> void:
 		if record.kind != CHECK_RELATIVE:
 			continue
 		var relative: String = record.other_ids[0]
-		var outcome: String = "cancelled" if _known_dead(mind.knowledge, relative) \
+		var outcome: String = "cancelled" if mind.knowledge.knows_dead(relative) \
 			else "completed" if _found(id, relative, float(record.created_minute)) else ""
 		if not outcome.is_empty() and mind.commitments.resolve(record.id, outcome, minute):
 			save_game.life.end_search(id, record.id)
@@ -606,12 +601,6 @@ func _search_failed(id: String) -> void:
 		"commitment_id": commitment_id, "step": step})
 	save_game.life.interrupt(id)
 
-static func _known_dead(knowledge: NpcKnowledge, subject: String) -> bool:
-	for fact: Dictionary in knowledge.current(subject, "status"):
-		if fact.value is String and fact.value == "dead":
-			return true
-	return false
-
 # The resident saw the relative itself after the reason to check arose (the reason's own sighting
 # of a hurt relative does not count), or sees them right now.
 func _found(id: String, relative: String, since: float) -> bool:
@@ -637,38 +626,67 @@ func _options(id: String, preferred: Dictionary) -> Array[Dictionary]:
 	var resident: Dictionary = save_game.population.people[id]
 	if resident.job == "guard" and preferred.kind == "rest":
 		return options
-	var until_change: float = NpcRoutinePlan.next_change(save_game.life.get_person(id).plan,
+	var person: Dictionary = save_game.life.get_person(id)
+	var until_change: float = NpcRoutinePlan.next_change(person.plan,
 		save_game.life.minute) - save_game.life.minute
 	# A break that the schedule would cut short is not worth walking home for.
-	if preferred.kind == "rest" or (save_game.life.get_person(id).activity != "rest"
+	if preferred.kind == "rest" or (person.activity != "rest"
 			and until_change >= tuning.rest_min_minutes):
 		_add_option(options, "REST", "rest", "home:" + id, "Take a bounded rest break at home.")
-	# The tavern is the evening venue; it serves meals at midday and in the evening.
 	var evening: bool = hour >= 17 and hour < 22
 	if hour >= 6 and hour < 22:
-		var venues: Array[String] = []
-		venues.assign(["tavern", "tavern", "square"] if evening else ["square", "market", "garden"])
-		var random_venue := NpcRoutinePlan.random_for(save_game.get_npc_seed(),
-			"%s:venue:%d" % [id, int(save_game.life.minute / 60)])
-		var venue: String = venues[random_venue.randi_range(0, venues.size() - 1)]
-		_add_option(options, "SOCIAL", "socialize", _seated_place(id, "socialize", venue),
-			"Spend some free time here; neighbors may pass by.")
+		_add_company_options(options, id, person, hour)
 		var eatery: String = "tavern" if evening or (hour >= 11 and hour < 14) else "market"
 		_add_option(options, "MEAL", "meal", _seated_place(id, "meal", eatery), "Take a meal break here.")
 	if hour >= 6 and hour < 21:
 		if resident.age >= 16 and not String(resident.job).begins_with("retired") and resident.job != "guard":
 			_add_option(options, "WORK", "work", "work:" + id, "Return to professional work and daily obligations.")
 		_add_option(options, "WALK", "walk", "garden", "Take a walk near the farm garden.")
-		var residents: Array[String] = save_game.minds.get_mind(id).relationships.subjects()
-		residents.erase("player")
-		residents.sort()
-		if not residents.is_empty():
-			var random := NpcRoutinePlan.random_for(save_game.get_npc_seed(),
-				"%s:visit:%s" % [id, int(save_game.life.minute / 60)])
-			var other: String = residents[random.randi_range(0, residents.size() - 1)]
-			if _actors.has(other) and not _inn_full(id, "work:" + other):
-				_add_option(options, "VISIT", "visit", "work:" + other, "Visit this neighbor if they are available.")
 	return options
+
+func _add_company_options(options: Array[Dictionary], id: String, person: Dictionary, hour: int) -> void:
+	var traits: Dictionary = save_game.life.personality_for(id, save_game.get_npc_seed()).traits
+	var company := NpcCompany.new(save_game.minds.get_mind(id), traits, person.recent_social,
+		save_game.life.minute)
+	var visit: Dictionary = company.visit(_places)
+	if not visit.is_empty() and _inn_full(id, visit.place):
+		visit = {}
+	var plan: Dictionary = options[0]
+	if plan.kind == "visit":
+		_free_time(id, plan, person, company, visit)
+	elif hour < 21 and not visit.is_empty():
+		var reason: String = "Look for %s, last seen here." % _name_of(visit.companion)
+		if _add_option(options, "VISIT", "visit", visit.place, reason):
+			options.back().merge(visit, true)
+	for venue: String in company.venues(hour >= 17):
+		if not _inn_full(id, venue) and _add_option(options, "SOCIAL", "socialize", venue,
+				"Meet neighbors here." if company.wants_company() else "Spend time in quieter company."):
+			break
+
+# The afternoon visit slot is flexible even offline. Keep the chosen outing across
+# short replans to avoid chasing every new sighting or reversing course mid-walk.
+func _free_time(id: String, plan: Dictionary, person: Dictionary, company: NpcCompany,
+		visit: Dictionary) -> void:
+	var slot: Dictionary = NpcRoutinePlan.current(person.plan, save_game.life.minute)
+	var since: float = save_game.life.day() * NpcRoutinePlan.MINUTES_PER_DAY + slot.minute
+	if person.activity in ["walk", "visit", "socialize"] and float(person.get("since", -1.0)) >= since \
+			and _places.has(person.place):
+		plan.place = _seated_place(id, person.activity, person.place)
+		plan.kind = person.activity
+		plan.description = "Continue spending time at %s." % _places[plan.place].label
+		if plan.kind != "walk" and visit.get("place") == plan.place:
+			plan.kind = "visit"
+			plan.merge(visit, true)
+			plan.description = "Look for %s here at %s." % [_name_of(visit.companion), _places[plan.place].label]
+	elif not visit.is_empty():
+		plan.merge(visit, true)
+		plan.description = "Look for %s, last seen at %s." % [_name_of(visit.companion), _places[plan.place].label]
+	elif company.wants_company():
+		plan.kind = "socialize"
+		plan.description = "Meet neighbors at %s." % _places[plan.place].label
+	else:
+		plan.kind = "walk"
+		plan.description = "Take a quiet stroll around %s." % _places[plan.place].label
 
 ## `place`, or where the activity goes instead when it leads into the inn and every stool there is
 ## spoken for: a meal to the market stalls by day and home in the evening, company to the square.
@@ -693,7 +711,7 @@ func _inn_full(id: String, place: String) -> bool:
 		var npc: BaseNpc = resident(other)
 		if other == id or other in room.residents or npc == null:
 			continue
-		var heading: Dictionary = _place(other, String(save_game.life.get_person(other).place))
+		var heading: Dictionary = _place(other, save_game.life.planned_place(other))
 		if String(heading.get("space", "")) == tavern.space or npc.world_space == room.space:
 			guests += 1
 	return guests >= int(tavern.capacity)
@@ -765,16 +783,19 @@ func _place(id: String, place: String) -> Dictionary:
 func _name_of(id: String) -> String:
 	return String(save_game.population.people.get(id, {}).get("name", id))
 
-func _add_option(options: Array[Dictionary], id: String, kind: String, place: String, reason: String) -> void:
-	if _places.has(place):
+func _add_option(options: Array[Dictionary], id: String, kind: String, place: String, reason: String) -> bool:
+	if not _places.has(place):
+		return false
+	if id in ["SOCIAL", "VISIT", "WALK"]:
 		var crowd: int = 0
 		for resident: String in _actors:
-			if save_game.life.get_person(resident).get("place") == place:
+			if save_game.life.planned_place(resident) == place:
 				crowd += 1
-		if id in ["SOCIAL", "VISIT", "WALK"] and crowd >= int(_places[place].get("capacity", 3)):
-			return
-		options.append({"id": id, "kind": kind, "place": place,
-			"description": "%s At %s. %s" % [kind.capitalize(), _places[place].label, reason]})
+		if crowd >= int(_places[place].get("capacity", 3)):
+			return false
+	options.append({"id": id, "kind": kind, "place": place,
+		"description": "%s At %s. %s" % [kind.capitalize(), _places[place].label, reason]})
+	return true
 
 ## Where an activity at a named place happens: {space, point, label}. Outdoor gatherings get a
 ## per-day spot so neighbors do not stack; seated places (school desks, tavern stools) give each
@@ -790,6 +811,10 @@ func destination(id: String, selected: Dictionary) -> Dictionary:
 	# Only shared town places spread their visitors; a grave or a sighting is one exact spot.
 	var spread: bool = space == &"outdoors" and _places.has(selected.place)
 	var point: Vector2 = place.position + (offset if spread else Vector2.ZERO)
+	if spread and selected.has("sighting"):
+		# Stand a conversational distance to one side of the remembered spot.
+		var sighting: Vector2 = selected.sighting
+		point = sighting.snapped(Vector2(8, 8)) + Vector2(16 if offset.x >= 0 else -16, 0)
 	var seats: Array = place.get("seats", [])
 	if not seats.is_empty():
 		var assigned: Dictionary = place.get("assigned", {})
@@ -822,12 +847,30 @@ func _day_seat(id: String, place: String, count: int) -> int:
 func brain_for(id: String) -> NpcBrain:
 	return _brains.get(id)
 
+# Only an actively playing child in sight can draw a playmate over.
+func _playmate(id: String) -> Variant:
+	var child: BaseNpc = _actors[id]
+	var nearest: float = 80.0
+	var point: Variant = null
+	for other: String in _actors:
+		var peer: BaseNpc = _actors[other]
+		if id == other or peer.daily_routine.activity != "play" or peer.world_space != child.world_space:
+			continue
+		var distance: float = child.global_position.distance_to(peer.global_position)
+		var task: NpcTask = _brains[other].controller.current
+		if distance < nearest and task is NpcRoutineTask and task.confirmed_engagement() == &"play" \
+				and NpcPerception.can_see(child, peer):
+			point = peer.global_position
+			nearest = distance
+	return point
+
 func _add_brain(npc: BaseNpc, id: String) -> void:
 	var brain := NpcBrain.new()
 	brain.name = NpcBrain.NODE_NAME
 	brain.memory = save_game.memory
 	npc.add_child(brain)
 	brain.setup(id, save_game.minds.get_mind(id), npc, buildings, tuning, save_game.get_npc_seed())
+	brain.provide_service(&"playmate", _playmate.bind(id))
 	brain.controller.transitioned.connect(_on_task_transition.bind(id))
 	_brains[id] = brain
 

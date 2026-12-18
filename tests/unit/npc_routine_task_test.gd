@@ -441,3 +441,74 @@ func test_a_performing_resident_takes_idle_steps_near_the_spot_and_stays_engaged
 	rig.tick(200.0 + rig.tuning.fidget_max_minutes + 1.0)
 	assert_eq(rig.executor.nudges.size(), 2)
 	rig.dispose()
+
+func test_lunch_lessons_and_inn_stools_stay_put() -> void:
+	for activity: String in ["meal", "school", "socialize"]:
+		var rig := Rig.new()
+		var task: NpcRoutineTask = _routine(rig, activity, "inn", 600.0)
+		if activity == "socialize":
+			task.params.place = "tavern"
+		assert_true(rig.start(task, 100.0))
+		rig.executor.arrive()
+		rig.tick(101.0)
+		rig.tick(102.0)
+		rig.tick(200.0)
+		rig.mind.relationships.seed_relationship("player", {"fear": 0.9})
+		rig.brain.notice_player(Vector2.RIGHT * 32)
+		assert_true(rig.executor.nudges.is_empty(), activity)
+		assert_eq(task.confirmed_engagement(), StringName(activity))
+		rig.dispose()
+
+func test_an_approach_can_draw_a_friend_closer_or_make_a_wary_resident_step_back() -> void:
+	for mood: String in ["trust", "fear", "neutral"]:
+		var rig := Rig.new()
+		var task: NpcRoutineTask = _routine(rig, "socialize", "outdoors", 600.0)
+		if mood != "neutral":
+			rig.mind.relationships.seed_relationship("player", {mood: 0.7})
+		assert_true(rig.start(task, 100.0))
+		rig.brain.notice_player(Vector2.RIGHT * 32)
+		assert_true(rig.executor.nudges.is_empty(), "still travelling")
+		rig.executor.arrive()
+		rig.tick(101.0)
+		var previous: float = rig.tuning.fidget_max_minutes
+		rig.tuning.fidget_max_minutes = 0.0
+		rig.brain.notice_player(Vector2.RIGHT * 32)
+		assert_true(rig.executor.nudges.is_empty(), "idle steps disabled")
+		rig.tuning.fidget_max_minutes = previous
+		rig.brain.notice_player(Vector2.RIGHT * 32)
+		rig.brain.notice_player(Vector2.RIGHT * 32)
+		if mood == "neutral":
+			assert_true(rig.executor.nudges.is_empty())
+		else:
+			assert_eq(rig.executor.nudges.size(), 1)
+			assert_eq(rig.executor.nudges[0].point, Vector2(48 if mood == "trust" else 32, 24))
+			rig.brain.interrupt(NpcTask.Interrupt.CONVERSATION)
+			assert_false(rig.executor.states.has(task.task_id))
+		rig.dispose()
+
+func test_outings_use_bounded_grid_steps_with_pauses_and_playmates() -> void:
+	for activity: String in ["play", "walk"]:
+		var rig := Rig.new()
+		var task: NpcRoutineTask = _routine(rig, activity, "outdoors", 600.0)
+		assert_true(rig.brain.provide_service(&"playmate", func() -> Vector2: return Vector2(40, 24)))
+		assert_true(rig.start(task, 100.0))
+		rig.executor.arrive()
+		rig.tick(101.0)
+		rig.tick(102.0)
+		assert_true(rig.executor.nudges.is_empty())
+		for step: int in 5:
+			var start: float = float(task.progress.fidget_at) + 0.1
+			rig.tick(start)
+			assert_eq(rig.executor.nudges.size(), step + 1)
+			var point: Vector2 = rig.executor.nudges.back().point
+			assert_eq(point, point.snapped(Vector2(8, 8)))
+			var distance: float = point.distance_to(Vector2(40.0, 24.0))
+			assert_true(distance <= (32.0 if activity == "play" else 40.0), "%s ranged %s" % [activity, distance])
+			if activity == "play" and step % 2 == 1:
+				assert_true(distance <= 16.0, "return to playmate")
+			else:
+				assert_true(distance >= 28.0, "%s only moved %s" % [activity, distance])
+			rig.executor.finish_nudge()
+			rig.tick(start + 1.0)
+			assert_eq(task.confirmed_engagement(), StringName(activity))
+		rig.dispose()

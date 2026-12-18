@@ -69,6 +69,58 @@ func _sheltering(id: String) -> bool:
 func diagnostics(id: String) -> Dictionary:
 	return _diagnostics.get(id, {}).duplicate(true)
 
+## Rotate initiators, then let each choose one visible neighbor. A listener can decline
+## independently without revealing their feelings to the initiator.
+func mingle(residents: Array[BaseNpc]) -> void:
+	var available: Dictionary[String, BaseNpc] = {}
+	var people: Dictionary[String, Dictionary] = {}
+	for npc: BaseNpc in residents:
+		var id: String = String(npc.get_npc_profile().npc_id)
+		if is_busy(id) or npc.daily_routine.activity == "rest" or not npc.can_follow_routine():
+			continue
+		var person: Dictionary = state.get_person(id)
+		if person.social_after > state.minute or NpcSafetyState.sheltering(person.safety, state.minute):
+			continue
+		var brain: NpcBrain = _brain(id)
+		if brain != null and brain.accepts_conversation():
+			available[id] = npc
+			people[id] = person
+	var ids: Array[String] = available.keys()
+	for index: int in ids.size():
+		if _sessions.size() >= MAX_SESSIONS:
+			break
+		var id: String = ids[(index + int(state.minute)) % ids.size()]
+		if not available.has(id):
+			continue
+		var first: BaseNpc = available[id]
+		var traits: Dictionary = first.get_npc_profile().social_traits
+		var reach: float = NpcTemperament.attention_range(traits, RANGE)
+		var company: NpcCompany
+		var best: String = ""
+		var highest: float = -INF
+		for other: String in available:
+			var second: BaseNpc = available[other]
+			var distance: float = first.global_position.distance_to(second.global_position)
+			if id == other or distance > reach or not NpcPerception.can_see(first, second):
+				continue
+			if NpcCompany.wary(state.minds.get_mind(other).relationships.get_relationship(id)):
+				continue
+			if company == null:
+				company = NpcCompany.new(state.minds.get_mind(id), traits, people[id].recent_social, state.minute)
+			var score: float = company.preference(other) - 0.15 * distance / RANGE
+			if people[id].get("companion") == other:
+				score += 1.0
+			if score > highest:
+				highest = score
+				best = other
+		if not best.is_empty():
+			var previous: int = _serial
+			consider(first, available[best])
+			# Even a synchronously declined invitation consumes both cooldowns.
+			if previous != _serial:
+				available.erase(id)
+				available.erase(best)
+
 # Opens an invitation. A resident already in a session (including a crossing invitation from
 # the other side) is never invited twice: the earlier, lower session id keeps both.
 func consider(first: BaseNpc, second: BaseNpc) -> void:

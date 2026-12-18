@@ -121,6 +121,12 @@ func interrupt(kind: NpcTask.Interrupt) -> void:
 		return
 	controller.interrupt(kind, _context())
 
+## The idle actor saw the player approach. Only its active task may move it.
+func notice_player(toward: Vector2) -> void:
+	var task := controller.current as NpcRoutineTask
+	if task != null and not _dead:
+		task.respond_to_player(_context(), toward)
+
 # Urgent duties (caution and above) refuse to be pulled into a conversation.
 func accepts_conversation() -> bool:
 	return not _dead and _has_actor() and (controller.current == null

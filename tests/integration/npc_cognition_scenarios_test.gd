@@ -438,16 +438,16 @@ func _scenario_safety_ends_session() -> void:
 		"(b) The ended session's late assessment delivered the rumor")
 	await sim.teardown()
 
-## Awake residents outdoors that are free to start a social session or be spoken to, and that stay
-## outdoors: a resident whose task leads indoors (school, the inn, home) would leave through a door.
-func _free_residents(sim: Simulation, count: int) -> Array[BaseNpc]:
+## Awake residents whose tasks keep them outdoors. A recent conversation prevents another
+## invitation, but a resident on social cooldown can still witness an emergency.
+func _free_residents(sim: Simulation, count: int, require_invitation: bool = true) -> Array[BaseNpc]:
 	var found: Array[BaseNpc] = []
 	for id: String in sim.resident_ids():
 		var npc: BaseNpc = sim.resident(id)
 		if npc.is_in_group(&"town_guards") or npc.world_space != &"outdoors" or npc.is_sleeping() \
 				or npc.daily_routine.activity == "rest" or not npc.can_speak_reaction() \
 				or sim.life.encounters.is_busy(id) or sim.life.funerals.is_assigned(id) \
-				or float(sim.save_game().life.get_person(id).social_after) > sim.save_game().life.minute \
+				or (require_invitation and float(sim.save_game().life.get_person(id).social_after) > sim.save_game().life.minute) \
 				or _task(sim, id) == null \
 				or String(_task(sim, id).params.get("space", "outdoors")) != "outdoors":
 			continue
@@ -1262,7 +1262,7 @@ func _no_guard_left(sim: Simulation) -> void:
 		if guard != null:
 			guard.take_damage(999, null)
 	await sim.advance(2.0)
-	var free: Array[BaseNpc] = _free_residents(sim, 3)
+	var free: Array[BaseNpc] = _free_residents(sim, 3, false)
 	_check(free.size() == 3, "(k) Fewer than three free residents are outdoors")
 	if free.size() < 3:
 		return

@@ -129,6 +129,23 @@ func knows(subject: String, predicate: String) -> bool:
 func known_locations(subject_id: String) -> Array[Dictionary]:
 	return current(subject_id, "location")
 
+## Personal observations only. Reported, disputed and superseded locations cannot guide a visit.
+func recent_sightings(minute: float, max_age: float) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for fact: Dictionary in _facts:
+		if fact.predicate != "location" or fact.status != _OBSERVED or fact.source_id != SELF_SOURCE:
+			continue
+		var age: float = minute - float(fact.observed_minute)
+		if age >= 0.0 and age <= max_age:
+			result.append(fact.duplicate(true))
+	return result
+
+func knows_dead(subject: String) -> bool:
+	for fact: Dictionary in current(subject, "status"):
+		if fact.value is String and fact.value == "dead":
+			return true
+	return false
+
 func record_sighting(subject_id: String, space_id: String, position: Vector2, minute: float,
 		evidence_id: String) -> bool:
 	if not is_finite(minute):
