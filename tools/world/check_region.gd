@@ -62,12 +62,12 @@ func _run() -> void:
 			failures.append("Blocked spawn: %s" % marker.name)
 	if not _blocked(space, Vector2((world.layout.river_left_at(20) + 4) * 8, 164)):
 		failures.append("Missing river collision")
-	# A tree, the windmill base and the carpenter's sawhorse.
-	for path: String in ["Region/Trees/Town/Tree", "Region/Houses/Windmill"]:
-		var prop: Node2D = world.get_node(path)
-		var point := prop.global_position + Vector2(0, -2)
-		if not _blocked(space, point):
-			failures.append("Prop footprint misses its visible base at %s" % point)
+	for foot: Vector2 in world.layout.treetops:
+		if not _blocked(space, foot - Vector2(0, 3)):
+			failures.append("Tree collision missing at %s" % foot)
+	for mill: AnimatedSprite2D in world.layout.mills:
+		if not _blocked(space, mill.global_position - Vector2(0, 2)):
+			failures.append("Windmill collision missing at %s" % mill.global_position)
 	var residents: int = TownPopulation.FOUNDERS.size() + TownPopulation.MEMBERS.size()
 	if get_nodes_in_group("npc_observers").size() != residents:
 		failures.append("Expected %s residents" % residents)
@@ -316,7 +316,7 @@ func _check_region_preview(failures: Array[String]) -> void:
 	var preview: Node2D = load("res://game/world/scenes/region.tscn").instantiate()
 	root.add_child(preview)
 	var residents := 0
-	var trees := 0
+	var woodland: TileMapLayer = preview.get_node("Woodland")
 	for actor: RegionLayout.ActorPlacement in preview.layout.actors:
 		if actor.owner != preview or actor.scene_file_path.is_empty():
 			failures.append("Missing editable actor scene %s" % actor.name)
@@ -326,11 +326,9 @@ func _check_region_preview(failures: Array[String]) -> void:
 		if item.owner != preview or item.scene_file_path.is_empty() or not item.is_visible_in_tree() \
 				or item.texture == null:
 			failures.append("Missing editable object scene %s" % item.name)
-		if item.surface == "canopy":
-			trees += 1
 	if residents != TownPopulation.FOUNDERS.size() + TownPopulation.MEMBERS.size():
 		failures.append("Region preview has %d residents" % residents)
-	if trees == 0:
+	if not woodland.is_visible_in_tree() or woodland.get_used_cells().is_empty():
 		failures.append("Region preview is missing trees")
 	for home: Dictionary in RegionLayout.HOMES:
 		if not preview.layout.entrances.has(home.job):

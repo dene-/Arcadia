@@ -71,7 +71,9 @@ Select a TileMapLayer, open the TileMap panel and paint or erase with its atlas 
 | OutdoorProps | Boulders, crates, firewood, sawhorses, logs, lanterns and outdoor furniture with seasonal shading |
 | PottedPlants | Pots with seasonal plant shading |
 | Outbuildings | Non-enterable barns, sheds and stores |
-| Woodland | Forest trees with trunk collisions. The cell marks the trunk foot. Trees sort with actors. |
+| Woodland | All trees, including town, orchard and swamp trees. The trunk footprint sets collision and drawing order. |
+
+Select **Woodland** to paint, move or erase any tree. Choose the ForgottenPlainsProps atlas for ordinary and fruit trees or MurkySwampProps for willows. Base tiles center the trunk on the grid. Alternative tiles include mirrored trees and offsets for the orchard rows. Each alternative keeps its trunk collision, shadow and Y sort origin aligned.
 
 The four static prop layers share `game/resources/world/props_tileset.tres`. Pick the atlas in the TileMap palette, then select the whole prop. The base tile sits on the cell baseline. Alternatives preserve off-grid placements and mirrors. Keep each tile’s `anchor`, texture origin, Y sort origin and collision shape aligned. Shadows use the footprint. Furnace and lantern lights follow the painted tile's `kind` and anchor at game start.
 
@@ -79,12 +81,11 @@ The two banks of the river have walkable edges. Center water blocks movement. Pl
 
 ### Place individual objects
 
-Use the 2D Select tool to move an instance or drag a scene from `res://game/world/scenes/objects/` into Region. Choose an appropriate Node2D folder for the instance. The folders are organizational and use Y sorting. Individual trees and buildings carry their own collision children. Use the sprite foot as the placement anchor.
+Use the 2D Select tool to move an instance or drag a scene from `res://game/world/scenes/objects/` into Region. Choose an appropriate Node2D folder for the instance. The folders are organizational and use Y sorting. Buildings carry their own collision children. Use the sprite foot as the placement anchor.
 
 - **Houses** contains the school, shops, homes and working windmill. Move the root to move its door and interior exit. Leave Building ID blank for a decorative copy. Keep one instance per existing household ID and one school. A new interior requires a room definition. Shop signs, yard furniture and resident spawns move independently.
 - **Residents** contains individual `resident.tscn` instances. Move the sprite to change its initial spawn. A saved resident position, death or active routine can change where the resident appears in play. Leave Resident ID empty for an independent visitor. Make Visitor Data unique before customizing one visitor. A named resident needs one unique ID in the town population.
 - **Enemies** contains species scenes. Site ID and Slot identify a specific guard. Leave both empty for a roaming enemy. Keep quest assignments unique.
-- **Trees** contains town trees and special specimens. Use a scene here for precise placement or a custom tint. Erase any Woodland tile at the same spot first to avoid a second trunk.
 - **Market** contains the staffed market counters. Keep one counter per Stall Index so vendor and customer positions follow the correct counter.
 - **Sites**, **Treasures** and **TownPlaces** hold movable Marker2D nodes. Preserve their metadata IDs. Sites and treasure locations snap to the nearest cell when loaded. A treasure's trail start is a cell coordinate.
 - Move BasePlayer in `world.tscn` to change the player start. The inventory and HUD appear during play.
@@ -110,7 +111,7 @@ Use **Preview Hour** on the Region node to inspect the ambient tint. Check movin
 - `interior_lighting.gd` uses each room’s window and partition coordinates to clip the sunlight. `sunbeam.gdshader` draws a pane pattern on the floor and a fainter shaft with drifting dust above the furniture. Both passes sample whole game pixels and follow the outdoor sun.
 - `firelight.png` uses eight 16 × 16 frames per row for tapers, lanterns, hearths, grates, oven coals and unlit tapers. Flames sort with their furniture. Their light textures use the same nearest-sampled falloff as outdoor lamps. Only the active room updates flicker, at 12 steps per second.
 - `projected_shadow.gdshader` projects sprite silhouettes from their feet. It samples at whole game pixel centres, including at diagonal edges. The SunShadows canvas group combines opaque silhouettes before applying daylight opacity once. Contact shading stays separate.
-- `canopy.gdshader` moves each tree crown as a unit by up to one game pixel in either direction. The lowest seven pixels above the anchor stay fixed. Preserve the signed atlas width when compensating for mirrored trunks.
+- `woodland.gdshader` applies wind and seasonal color to the tree tiles. `tile_shadows.gd` draws their silhouettes into the shared sun mask.
 - `wind.gdshader` bends low vegetation and crops with a passing gust.
 - `ambient_motes.gd` draws camera-visible patches of drifting pollen by day and blinking fireflies by night. The river attracts more fireflies.
 

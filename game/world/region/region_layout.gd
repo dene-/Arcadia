@@ -76,7 +76,10 @@ func bind(region: Node2D) -> void:
 	treetops.clear()
 	var woodland: TileMapLayer = region.get_node("Woodland")
 	for cell: Vector2i in woodland.get_used_cells():
-		treetops.append(region.to_local(woodland.to_global(woodland.map_to_local(cell))))
+		var tile := woodland.get_cell_tile_data(cell)
+		if tile != null:
+			var foot := woodland.map_to_local(cell) + Vector2(tile.get_custom_data("anchor"))
+			treetops.append(region.to_local(woodland.to_global(foot)))
 	bridges.clear()
 	mills.clear()
 	sites.clear()
@@ -113,8 +116,6 @@ func _collect(region: Node2D, folder: Node2D) -> void:
 					entrances[node.building_id] = foot
 			if node.stall_index >= 0 and not stalls.has(node.stall_index):
 				stalls[node.stall_index] = node
-			if node.surface == "canopy":
-				treetops.append(foot)
 			if node.has_node("Parapet"):
 				bridges.append(Rect2i(_cell(region, node) + Vector2i(2, 1), Vector2i(9, 3)))
 		elif node is Windmill:

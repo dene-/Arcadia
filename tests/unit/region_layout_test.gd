@@ -131,12 +131,25 @@ func test_fences_and_woodland_are_paintable_with_collision() -> void:
 		assert_true(layer.y_sort_enabled)
 		for cell: Vector2i in layer.get_used_cells():
 			assert_true(layer.get_cell_tile_data(cell).get_collision_polygons_count(0) > 0)
+	assert_false(region.has_node("Trees"))
+	assert_eq(woodland.get_used_cells().size(), layout.treetops.size())
+	for cell: Vector2i in woodland.get_used_cells():
+		var tile := woodland.get_cell_tile_data(cell)
+		var anchor: Vector2i = tile.get_custom_data("anchor")
+		var points := tile.get_collision_polygon_points(0, 0)
+		assert_eq(tile.y_sort_origin, anchor.y)
+		assert_eq((points[2] + points[3]) / 2.0, Vector2(anchor))
 	var first: Vector2i = woodland.get_used_cells()[0]
-	var foot := woodland.to_global(woodland.map_to_local(first))
+	var offset := Vector2(woodland.get_cell_tile_data(first).get_custom_data("anchor"))
+	var foot := woodland.to_global(woodland.map_to_local(first) + offset)
 	assert_true(layout.treetops.has(foot))
+	var moved := woodland.get_used_rect().end
+	woodland.set_cell(moved, woodland.get_cell_source_id(first),
+		woodland.get_cell_atlas_coords(first), woodland.get_cell_alternative_tile(first))
 	woodland.erase_cell(first)
 	layout.bind(region)
 	assert_false(layout.treetops.has(foot))
+	assert_true(layout.treetops.has(woodland.to_global(woodland.map_to_local(moved) + offset)))
 
 func test_ground_details_keep_plants_off_water_fields_and_roads() -> void:
 	var layer: TileMapLayer = region.get_node("GroundDetails")
@@ -184,21 +197,20 @@ func test_outer_trails_keep_treasure_off_roads() -> void:
 func test_scene_instances_drive_placements_after_editing() -> void:
 	var house: Node2D = region.get_node("Houses/Alchemist")
 	var actor: Node2D = region.get_node("Residents/MirelleVoss")
-	var tree: Node2D = region.get_node("Trees/Town/Tree")
 	var guard: Node2D = region.get_node("Enemies/Enemy27")
-	for item: Node2D in [house, actor, tree, guard]:
+	for item: Node2D in [house, actor, guard]:
 		assert_eq(item.owner, region)
 		assert_false(item.scene_file_path.is_empty())
 		item.position += Vector2(16, 8)
-	var extra: Node2D = load(tree.scene_file_path).instantiate()
+	var extra: Node2D = load(house.scene_file_path).instantiate()
 	region.add_child(extra)
 	extra.owner = region
+	extra.building_id = ""
 	extra.position = Vector2(111, 222)
 	layout.bind(region)
 	assert_eq(layout.entrances.alchemist, house.position)
-	assert_true(layout.treetops.has(extra.position))
-	assert_true(layout.treetops.has(tree.global_position))
-	assert_eq(tree.get_node("Base").global_position.x, tree.position.x)
+	assert_true(layout.objects.has(extra))
+	assert_eq(house.get_node("Base").global_position.x, house.position.x)
 	assert_true(layout.actors.has(actor))
 	assert_eq(layout.enemies[27].cell, Vector2i(guard.position / 8.0))
 

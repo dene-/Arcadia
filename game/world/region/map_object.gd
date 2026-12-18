@@ -3,7 +3,7 @@ extends Sprite2D
 
 ## A placed sprite owns its collision. Optional art sheets stay local.
 @export_storage var sheet: String
-@export_enum("detail", "buildings", "canopy")
+@export_enum("detail", "buildings")
 var surface := "detail"
 ## One entrance per household. Leave empty for a decorative building.
 @export var building_id: String
@@ -35,7 +35,6 @@ func apply_effects(art: RegionArt) -> void:
 	var foot := sky.to_local(global_position)
 	match surface:
 		"buildings": material = sky.buildings
-		"canopy": material = sky.canopy
 		_: material = art.detail
 	if not building_id.is_empty():
 		sky.windows(self)

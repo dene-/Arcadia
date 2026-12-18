@@ -175,14 +175,15 @@ func lamp_texture(diameter: int) -> Texture2D:
 
 func paint_shadows(trees: TileMapLayer, fences: TileMapLayer,
 		props: Array[TileMapLayer]) -> void:
-	_tile_effects(trees, false)
+	_tile_effects(trees)
 	for layer: TileMapLayer in props:
-		_tile_effects(layer, true)
+		_tile_effects(layer)
 	for cell: Vector2i in fences.get_used_cells():
 		contact(to_local(fences.to_global(fences.map_to_local(cell))) + Vector2(0, 4), Vector2(7, 3))
 
-func _tile_effects(layer: TileMapLayer, props: bool) -> void:
+func _tile_effects(layer: TileMapLayer) -> void:
 	var mask := preload("res://game/world/region/effects/tile_shadows.gd").new()
+	var has_kind := layer.tile_set.get_custom_data_layer_by_name("kind") >= 0
 	mask.layer = layer
 	mask.material = _shade
 	_sun_shadows.add_child(mask)
@@ -190,9 +191,9 @@ func _tile_effects(layer: TileMapLayer, props: bool) -> void:
 		var data := layer.get_cell_tile_data(cell)
 		if data == null:
 			continue
-		var foot := to_local(layer.to_global(layer.map_to_local(cell)))
-		if props:
-			foot += Vector2(data.get_custom_data("anchor"))
+		var anchor := Vector2(data.get_custom_data("anchor"))
+		var foot := to_local(layer.to_global(layer.map_to_local(cell) + anchor))
+		if has_kind:
 			match data.get_custom_data("kind"):
 				"furnace": lamp(foot - Vector2(0, 5), 38.0)
 				"lantern": lamp(foot - Vector2(0, 15), 48.0)
