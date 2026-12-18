@@ -2,6 +2,8 @@ shader_type canvas_item;
 
 #include "res://game/world/region/effects/foliage.gdshaderinc"
 
+#include "res://game/world/region/effects/surface_detail.gdshaderinc"
+
 uniform bool building = false;
 uniform bool plant = false;
 
@@ -52,5 +54,5 @@ void fragment() {
 			c = vec3(0.69, 0.79, 0.91);
 		}
 	}
-	COLOR = vec4(c, texel.a);
+	COLOR = vec4(detail(c), texel.a);
 }

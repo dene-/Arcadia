@@ -81,7 +81,11 @@ func _run() -> void:
 func _check_town_routes(world: Node2D, failures: Array[String]) -> void:
 	var navigation: WorldNavigation = world.get_node("Region/WorldNavigation")
 	var cemetery: TownCemetery = world.get_node("Region/Cemetery")
-	var targets: Array[Vector2] = [Vector2(424, -40)]
+	var targets: Array[Vector2] = [Vector2(424, -40), RegionTown.WELL + Vector2(0, 10)]
+	for offset: Vector2 in RegionTown.STALL_OFFSETS:
+		var foot: Vector2 = RegionLayout.TOWN_PLACES.market + offset
+		targets.append(foot + Vector2(0, 10))
+		targets.append(foot - Vector2(0, 16))
 	for building: Dictionary in RegionLayout.HOMES + RegionLayout.PUBLIC_BUILDINGS:
 		targets.append(Vector2(building.cell * 8) + Vector2(0, 8))
 	for point: Vector2 in RegionLayout.TOWN_PLACES.values():

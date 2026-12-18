@@ -58,7 +58,7 @@ func rebuild() -> void:
 		world_seed = cognition.save_game.region_seed
 	layout.generate(world_seed)
 	var atmosphere := RegionAtmosphere.new()
-	RegionTerrain.new().build(generated, layout, atmosphere.ground)
+	RegionTerrain.new().build(generated, layout, atmosphere.ground, art.detail)
 	atmosphere.name = "Atmosphere"
 	generated.add_child(atmosphere)
 	art.atmosphere = atmosphere

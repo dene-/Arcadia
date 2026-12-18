@@ -103,8 +103,13 @@ const REKALA: Texture2D = preload("res://assets/art/tilesets/towns/rekala.png")
 var atmosphere: RegionAtmosphere
 var _textures: Dictionary[String, Texture2D] = {}
 var _firewood: Texture2D
+var detail := ShaderMaterial.new()
+
 var _offsets: Dictionary[String, Vector2] = {}
 var _shadowed: Dictionary[String, bool] = {}
+
+func _init() -> void:
+	detail.shader = preload("res://game/world/region/effects/surface_detail.gdshader")
 
 func available() -> bool:
 	for sheet: String in [PLAINS, SWAMP, TOWN, TOWN_II, FARM, FARM_TILES, SMITH, TAILOR,
@@ -126,6 +131,7 @@ func sprite(parent: Node2D, sheet: String, region: Rect2i, foot: Vector2,
 	var item := Sprite2D.new()
 	item.centered = false
 	item.texture = texture(sheet)
+	item.material = detail
 	item.region_enabled = true
 	item.region_rect = region
 	item.position = foot
@@ -191,6 +197,7 @@ func decoration(parent: Node2D, sheet: String, region: Rect2i, foot: Vector2) ->
 func village(parent: Node2D, region: Rect2i, foot: Vector2, base: Vector2 = Vector2.ZERO) -> Sprite2D:
 	var item := Sprite2D.new()
 	item.texture = REKALA
+	item.material = detail
 	if atmosphere != null:
 		if region.size == Vector2i(96, 72):
 			item.material = atmosphere.buildings

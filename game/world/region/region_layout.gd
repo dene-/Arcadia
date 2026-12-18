@@ -82,7 +82,7 @@ const PLAZA: Array[Vector3i] = [Vector3i(-4, 3, 6), Vector3i(3, 2, 5),
 ## Outdoor gathering points for town life, in pixels.
 const TOWN_PLACES: Dictionary[String, Vector2] = {
 	"square": Vector2(16, 48),
-	"market": Vector2(-40, 56),
+	"market": Vector2(-30, 40),
 	"garden": Vector2(320, 104),
 	"playground": Vector2(-80, 216),
 	"patrol_west": Vector2(-320, 32),

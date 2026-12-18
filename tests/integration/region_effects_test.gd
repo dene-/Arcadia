@@ -40,6 +40,7 @@ func _run() -> void:
 	sky.set_minute(720.0)
 	# Isolate sprite pixels from shadows and motes for exact frame comparisons.
 	sky.hide()
+	await _check_detail(view, scene, art)
 	normal.show()
 	mirrored.show()
 	var trees: Array[Sprite2D] = [normal, mirrored,
@@ -167,6 +168,16 @@ func _check_scales(view: SubViewport, reference: Image, effect: String) -> void:
 		enlarged.resize(frame.get_width(), frame.get_height(), Image.INTERPOLATE_NEAREST)
 		if frame.get_data() != enlarged.get_data():
 			_failures.append("Subpixel %s at %dx" % [effect, scale])
+
+func _check_detail(view: SubViewport, scene: Node2D, art: RegionArt) -> void:
+	var house := art.village(scene, Rect2i(384, 0, 96, 72), Vector2(64, 80))
+	var reference: Image = await _capture(view, 1)
+	await _check_scales(view, reference, "weathered plaster and beams")
+	house.material = null
+	var original: Image = await _capture(view, 1)
+	if original.get_data() == reference.get_data():
+		_failures.append("Building surface shader left the atlas unchanged")
+	house.free()
 
 func _check_wind(view: SubViewport, trees: Array[Sprite2D], wind: ShaderMaterial) -> void:
 	# Use the original atlas sprites as the reference, including their outermost texels.

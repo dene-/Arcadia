@@ -11,7 +11,7 @@ const FENCE_BOTTOM: int = 50
 const FENCE_LEFT: int = -46
 const FENCE_RIGHT: int = 56
 const WELL := Vector2(40, 42)
-const STALL_OFFSETS: Array[Vector2] = [Vector2(-38, 18), Vector2(-4, 18), Vector2(52, 8)]
+const STALL_OFFSETS: Array[Vector2] = [Vector2(-21, -16), Vector2(12, -18), Vector2(45, -15)]
 ## Cemetery enclosure and the opening onto the burial lane.
 const CEMETERY := Rect2i(-38, 28, 24, 22)
 const CEMETERY_GATE: Array[int] = [44, 45, 46]
@@ -204,7 +204,7 @@ func _tavern(parent: Node2D) -> void:
 	for home: Dictionary in RegionLayout.HOMES:
 		if home.job != "cooker":
 			continue
-		var table: Vector2 = Vector2(home.cell * 8) + Vector2(-40, 26)
+		var table: Vector2 = Vector2(home.cell * 8) + Vector2(-35, 26)
 		art.prop(parent, "desk", table)
 		art.prop(parent, "chair", table + Vector2(-12, 0))
 		art.prop(parent, "chair", table + Vector2(12, 0), true)
@@ -215,11 +215,11 @@ func _workplace(parent: Node2D, job: String, foot: Vector2) -> void:
 	for item: Array in YARDS.get(job, []):
 		art.prop(parent, item[0], foot + item[1])
 
-# Leave the high street open between the market stalls and the inn.
+# Counters face the high street. Leave the well approach and south lane open.
 func _square(parent: Node2D) -> void:
 	art.prop(parent, "well", WELL)
 	art.cover(parent, "flower_purple", Vector2(54, 46))
-	art.cover(parent, "flowers", Vector2(16, 50))
+	art.cover(parent, "flowers", Vector2(66, 54))
 	var market: Vector2 = RegionLayout.TOWN_PLACES.market
 	for index: int in STALL_OFFSETS.size():
 		var foot := market + STALL_OFFSETS[index]
@@ -228,9 +228,9 @@ func _square(parent: Node2D) -> void:
 			# A hanging oil lamp just below the awning.
 			art.village(stall, Rect2i(132, 220, 8, 8), Vector2(-12, -12))
 			art.atmosphere.lamp(foot + Vector2(-12, -16), 35.0)
-	art.prop(parent, "crate", market + Vector2(-55, 29))
-	art.prop(parent, "bucket", market + Vector2(-20, 23))
-	art.prop(parent, "milk_can", market + Vector2(30, 20))
+	art.prop(parent, "crate", market + Vector2(-35, -11))
+	art.prop(parent, "bucket", market + Vector2(-27, -10))
+	art.prop(parent, "milk_can", market + Vector2(53, -10))
 
 func _gardens(parent: Node2D) -> void:
 	var crops := TileMapLayer.new()
