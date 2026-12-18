@@ -57,13 +57,13 @@ func next_step(id: String, day: int, household: String, economy: TownEconomy,
 	return {"kind": "practice", "place": place, "description": "Take time to " + aim(id) + "."}
 
 func advance(id: String, activity: StringName, minutes: float, day: int, household: String,
-		economy: TownEconomy) -> bool:
+		economy: TownEconomy, sale: Dictionary = {}) -> bool:
 	if activity == &"" or minutes <= 0.0 or not _records.has(id):
 		return false
 	var record: Dictionary = _records[id]
 	if activity == &"provision" and record.attempted != day:
 		record.attempted = day
-		return economy.provision(household) > 0
+		return economy.provision(household, sale) > 0
 	if record.finished == day:
 		return false
 	if activity == &"practice" and record.practice >= PRACTICE:

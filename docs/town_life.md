@@ -71,7 +71,22 @@ Wake context includes its cause and expires after five game minutes, 30 real sec
 
 `ResidentAmbitions` tracks actual time spent working, studying, patrolling or getting to know neighbors. After 480 game minutes of practice, the resident can use free time for a twelve-minute outing to complete a milestone. The market, green and square provide different destinations. Finishing a milestone can earn a small premium from the treasury. Preparation survives interruptions and saving. Fixed duties and urgent tasks still take precedence.
 
-Merchants and households share the `TownEconomy` market. Raw harvests settle before processing and baking. Low stock raises prices, and a surplus lowers them. A rotating adult shopper can buy food and put it in the household pantry. Actual arrival triggers the purchase. Settlement uses stored portions first and rotates which family has first access to scarce goods. A trusted neighbor with spare food may give a portion when the two residents meet. The economy models NPC transactions, with no player inventory purchases.
+Merchants and households share the `TownEconomy` market. Raw harvests settle before processing and baking. Low stock raises prices, and a surplus lowers them. A rotating adult shopper can buy food and put it in the household pantry. The shopper buys at a staffed counter. Settlement uses stored portions first and rotates which family has first access to scarce goods. A trusted neighbor with spare food may give a portion when the two residents meet. The economy models NPC transactions, with no player inventory purchases.
+
+### Market stalls
+
+The farmhand, fisher and baker walk to the produce, fish and bread stalls for work between 07:40 and 16:00. They take separate lunch breaks starting at 11:00, 11:50 and 12:40. The awnings protect trade from ordinary rain and snow. Downpours, blizzards and heatwaves close the stalls. An absent seller leaves the shutter down.
+
+| Season | Produce | Fish | Bread |
+| --- | --- | --- | --- |
+| Spring | Radishes | River trout | Oat rolls |
+| Summer | Berries | Perch | Honey cakes |
+| Autumn | Apples | Smoked trout | Rye loaves |
+| Winter | Turnips | Salt fish | Flatbread |
+
+All three stalls draw from the existing food stock and price per portion. Households take turns shopping when supplies run low. Four game minutes of service require both parties at their respective positions. The seller's household keeps one coin from a completed purchase. The ledger records both parties, product, quantity and payment. Each participant can discuss their most recent sale or purchase that day, even after reloading. The overnight settlement still covers unmet food needs from remaining stock.
+
+### Climate controls
 
 In debug builds, press **F3** during play to open the climate controls. Click any season and weather combination, or use the arrow keys and Enter. Press **F3** or **Esc** to close the panel while keeping the selection. Select a highlighted option again to release just that override. **Reset both** returns to the seeded climate. The clock keeps running. The overrides expire on scene exit and are never saved. NPC actions and conversations still have normal consequences, so use a test save for experiments. Daily firewood accounting follows the actual calendar.
 

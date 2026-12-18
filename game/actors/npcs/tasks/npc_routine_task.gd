@@ -194,7 +194,8 @@ func respond_to_player(context: NpcTaskContext, toward: Vector2) -> void:
 # Independent of travel to the venue, all local movement belongs to this task. A meal,
 # a lesson or a stool in the common room is a reason to stay put.
 func _seated() -> bool:
-	return params.activity in ["meal", "school", "indoors"] or params.place == "tavern"
+	return params.activity in ["meal", "school", "indoors"] or params.place == "tavern" \
+		or String(params.place).begins_with("stall:") or String(params.place).begins_with("counter:")
 
 func _outing() -> bool:
 	return params.space == "outdoors" and params.activity in ["walk", "play"]
@@ -287,6 +288,20 @@ func _step(context: NpcTaskContext, target: Vector2) -> bool:
 
 func _arrive(context: NpcTaskContext) -> NpcTaskResult:
 	_release_travel(context)
+	# Crowd reservations may put a trader behind a post. Take the last few pixels
+	# through the normal route service before confirming either end of the sale.
+	var seller: bool = String(params.place).begins_with("stall:")
+	if seller or String(params.place).begins_with("counter:"):
+		var point := Vector2(params.point[0], params.point[1])
+		var here: Vector2 = context.actor.get(&"global_position")
+		if here.distance_to(point) > 4.0:
+			if not progress.get("aligning", false) and context.has_service(&"nudge") \
+					and context.call_service(&"nudge", [point, task_id]) == true:
+				progress.aligning = true
+				return NpcTaskResult.running()
+			return _fail_unreachable(context)
+		if context.has_service(&"face_counter"):
+			context.call_service(&"face_counter", [Vector2.DOWN if seller else Vector2.UP])
 	if _is_rest() and context.call_service(&"bed") is Vector2:
 		return _advance_sleep(context)
 	phase = PHASE_PERFORM

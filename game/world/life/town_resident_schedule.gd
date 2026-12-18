@@ -1,6 +1,9 @@
 class_name TownResidentSchedule
 extends RefCounted
 
+## West to east, the farmhand, fisher and baker take staggered lunches.
+const STALLHOLDERS: Array[String] = ["rowan_sibling_d", "rowan_sibling_b", "ash_partner"]
+
 ## Watch shifts in assignment order. Each row is `[minute, kind, place]`; "home" expands to the
 ## guard's home. `origin` is the patrol stop the shift's route cycles on from.
 ## The first living guard keeps the night watch, so one survivor still patrols after dark.
@@ -54,6 +57,13 @@ static func generate(population: TownPopulation, id: String, seed_value: int,
 		plan[2].place = "garden"
 		plan[4].kind = "socialize"
 		plan[4].place = "square"
+	var stall: int = STALLHOLDERS.find(id)
+	if stall >= 0:
+		plan[2].minute = 460
+		plan[3].minute = 660 + 50 * stall
+		plan[3].place = "market"
+		plan[4].minute = plan[3].minute + 35
+		return plan
 	# Half of the lunches taken out are eaten at the inn rather than from the market stalls.
 	if plan[3].place == "market" and inn.randf() < 0.5:
 		plan[3].place = "tavern"

@@ -11,7 +11,7 @@ const FENCE_BOTTOM: int = 50
 const FENCE_LEFT: int = -46
 const FENCE_RIGHT: int = 56
 const WELL := Vector2(40, 42)
-const STALL_OFFSETS: Array[Vector2] = [Vector2(-21, -16), Vector2(12, -18), Vector2(45, -15)]
+const STALL_OFFSETS: Array[Vector2] = [Vector2(-18, -16), Vector2(14, -17), Vector2(46, -15)]
 ## Cemetery enclosure and the opening onto the burial lane.
 const CEMETERY := Rect2i(-38, 28, 24, 22)
 const CEMETERY_GATE: Array[int] = [44, 45, 46]
@@ -221,13 +221,20 @@ func _square(parent: Node2D) -> void:
 	art.cover(parent, "flower_purple", Vector2(54, 46))
 	art.cover(parent, "flowers", Vector2(66, 54))
 	var market: Vector2 = RegionLayout.TOWN_PLACES.market
+	var atlas: Image = RegionArt.REKALA.get_image()
 	for index: int in STALL_OFFSETS.size():
 		var foot := market + STALL_OFFSETS[index]
-		var stall := art.village(parent, Rect2i(index * 32, 216, 32, 32), foot, Vector2(26, 9))
+		var stall := art.village(parent, Rect2i(index * 32, 216, 32, 32), foot)
+		stall.name = "MarketStall%d" % index
+		var display := preload("res://game/world/region/market_display.gd").new()
+		display.setup(stall, index, atlas)
+		RegionArt.barrier(stall, Vector2(0, -4.5), Vector2(26, 9))
+		if art.atmosphere != null:
+			art.atmosphere.cast(stall, Vector2(26, 9))
 		if index != 1 and art.atmosphere != null:
 			# A hanging oil lamp just below the awning.
-			art.village(stall, Rect2i(132, 220, 8, 8), Vector2(-12, -12))
-			art.atmosphere.lamp(foot + Vector2(-12, -16), 35.0)
+			art.village(stall, Rect2i(132, 220, 8, 8), Vector2(-12, -17))
+			art.atmosphere.lamp(foot + Vector2(-12, -21), 35.0)
 	art.prop(parent, "crate", market + Vector2(-35, -11))
 	art.prop(parent, "bucket", market + Vector2(-27, -10))
 	art.prop(parent, "milk_can", market + Vector2(53, -10))

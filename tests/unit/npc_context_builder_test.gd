@@ -32,7 +32,7 @@ func after_each() -> void:
 # Everything a resident's runtime could hold, including diagnostics that must never leak.
 func _full_facts() -> Dictionary:
 	return {"world_time": "09:00", "world_minute": 540.0, "world_space": "outdoors",
-		"climate": {"season": "spring", "day": 1},
+		"market": {}, "climate": {"season": "spring", "day": 1},
 		"location": "Square", "activity": "work", "interrupted_activity": "", "destination": "Forge",
 		"traveling": false,
 		"sleeping": false, "recently_awakened": false, "wake_reason": "", "alert_phase": "",

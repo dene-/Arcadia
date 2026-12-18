@@ -39,7 +39,7 @@ void fragment() {
 	}
 	// Shelter goods below the awnings and preserve the well bucket.
 	float height = round(REGION_RECT.w / TEXTURE_PIXEL_SIZE.y);
-	if (season == 3 && texel.a > 0.0 && (height != 32.0 || pixel.y < 12.0)) {
+	if (season == 3 && texel.a > 0.0 && ((height != 32.0 && height != 38.0) || pixel.y < 12.0)) {
 		if (building) {
 			float band = snow_band(ivec3(round(texel.rgb * 255.0)));
 			if (band >= 0.0) {

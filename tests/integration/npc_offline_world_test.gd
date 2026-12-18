@@ -135,6 +135,7 @@ func _run() -> void:
 	policy.transport_factory = Callable()
 	if OS.is_debug_build():
 		_check_debug_climate(sim.life, smith)
+		await _check_market(sim)
 	await sim.teardown()
 	for failure: String in failures:
 		push_error(failure)
@@ -166,3 +167,48 @@ func _check_debug_climate(town: TownLife, smith: BaseNpc) -> void:
 	_check(town._climate == original and smith.local_climate == original, "Reset kept an override")
 	root.push_input(key, true)
 	_check(not menu.visible, "F3 did not close the weather controls")
+
+func _check_market(sim: Simulation) -> void:
+	var town: TownLife = sim.life
+	var save: NpcWorldSave = sim.save_game()
+	town.set_debug_climate(0, "clear")
+	var sale: Dictionary = {}
+	for second: int in 65:
+		await sim.advance(1.0)
+		for entry: Dictionary in save.economy.ledger:
+			if entry.has("product"):
+				sale = entry
+				break
+		if not sale.is_empty():
+			break
+	_check(not sale.is_empty(), "No household reached a staffed counter")
+	if sale.is_empty():
+		return
+	var buyer: Dictionary = town.market.context(sale.buyer)
+	var seller: Dictionary = town.market.context(sale.seller)
+	_check(buyer.receipt.bought and not seller.receipt.bought, "Reversed sale information")
+	_check(buyer.receipt.product == sale.product and seller.receipt.coins == -sale.coins,
+		"Receipt disagreed with the ledger")
+	var reply: Array = NpcLocalDialogue._market_lines(buyer, "spring", save.economy.price("food"))
+	_check(reply.any(func(line: String) -> bool: return line.contains(sale.product)),
+		"Buyer did not remember what they bought")
+	var checkpoint: Dictionary = sim.reload_save()
+	_check(checkpoint.error == OK and checkpoint.before == checkpoint.after, "Sale did not round-trip")
+	await sim.reload_world()
+	town = sim.life
+	_check(town.market.context(sale.buyer).get("receipt") == buyer.receipt,
+		"The buyer forgot the purchase after reloading")
+	_check(town.market.context(sale.seller).get("receipt") == seller.receipt,
+		"The merchant forgot the sale after reloading")
+	var index: int = town.market.SELLERS.find(sale.seller)
+	town.set_debug_climate(3, "clear")
+	_check(town.market.context(sale.seller).specialty != sale.product,
+		"Winter kept the spring menu")
+	_check(town.market.context(sale.seller).receipt.product == sale.product,
+		"Season change rewrote a completed transaction")
+	town.set_debug_climate(3, "blizzard")
+	_check(not town.market._staffed(index), "Stall stayed open in a blizzard")
+	var remaining: int = save.economy.stock.food
+	await sim.advance(5.0)
+	_check(save.economy.stock.food == remaining, "Closed counter took another payment")
+	print("In-person market sale: ", sale)
