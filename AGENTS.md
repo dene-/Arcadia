@@ -1,91 +1,80 @@
-# Project Agent Guide
+# Arcadia agent guide
 
-This Godot project targets Godot 4.7.1. Use typed GDScript for gameplay and UI work.
+Arcadia is a top-down pixel RPG targeting **Godot 4.7.1**. The project root contains
+`project.godot`. The main scene is `res://game/world/scenes/world.tscn`.
 
-## Required Skill
+## Start here
 
-When working with OpenAI Codex, always use the local `.github/skills/godot-gdscript/SKILL.md` skill before planning, implementing, refactoring, reviewing, documenting, or validating Godot project files.
+- Before planning, editing, reviewing, documenting or validating Godot files, read
+  [the local Godot skill](.github/skills/godot-gdscript/SKILL.md). Open the file directly
+  if your client cannot load skills. The Codex entry in `.agents/skills/` links to this
+  same folder. Use typed GDScript for gameplay, UI and Godot tests.
+- Check `git status -sb`, the current branch and any nested instructions. Preserve unrelated
+  work. Follow the branch workflow below before implementing changes.
+- Keep secrets, dependencies, `.godot/` and licensed `assets/art/world_packs/` local.
+  Preserve player saves. Use isolated fixtures and mocked providers for automated tests.
+  A live evaluation or a reset of player data needs an explicit request.
 
-For tools that do not support Codex skills, follow the same Godot 4.7.1 rules from this file and prefer the local skill reference at `.github/skills/godot-gdscript/SKILL.md` when available.
+## Project boundaries
+
+- Preserve actor children `AnimatedSprite2D`, `HitBox`, `HitBox/CollisionShape2D`, `HurtBox`
+  and `StateMachine`. Shared mechanics belong in `BaseActor`. Put player input, charge
+  attacks and player tuning access in `BasePlayer`. Keep NPC patrol, dialog sources,
+  interaction, blood particles and hurt knockback in `BaseNpc`. States call narrow actor
+  methods. Define Input Map actions in `project.godot`.
+- Keep `/root/DialogManager` focused on dialog UI. Add helpers under `game/ui/dialog/`.
+  See [actor and dialog recipes](docs/actor_dialog_development.md).
+- `WorldEvents` publishes world facts. `NpcCognition` coordinates perception and decisions.
+  Godot validates backend replies and owns world changes. Use `NpcSaveCoordinator` for
+  writes. See [cognition ownership](docs/npc_cognition_architecture.md) and
+  [town life](docs/town_life.md).
+- Follow the existing runtime for development tools. The [dialog backend](tools/server/README.md)
+  and [Godot MCP](tools/godot-mcp/README.md) have separate Node dependencies.
+
+## Godot MCP
+
+Use the project `godot` server for engine queries or a requested debug run. Check
+`get_godot_version` and `get_project_info` with the absolute checkout root as `projectPath`
+before editing through MCP. Review the resulting diff. Stop only runs you started.
+If tools are unavailable, follow the [connection check](tools/godot-mcp/README.md) and
+continue with the Godot CLI. MCP discovery alone does not validate game changes.
 
 ## Validation
 
-Use the `GODOT` environment variable when available:
+Run from the root. Set `GODOT` to the executable or use `godot` on PATH. On macOS
+the standard path is `/Applications/Godot.app/Contents/MacOS/Godot`. Check
+`"${GODOT:-godot}" --version`. On a fresh checkout, use
+`"${GODOT:-godot}" --headless --path . --import` to populate imports and script classes.
 
-```bash
-$GODOT --headless --path . --script res://path/to/script.gd --check-only
-$GODOT --headless --path . --script res://tests/test_runner.gd
-$GODOT --headless --path . --quit-after 2
-```
+| Change | Checks |
+| --- | --- |
+| Each changed GDScript | `"${GODOT:-godot}" --headless --path . --script res://path/to/file.gd --check-only` |
+| Gameplay, UI, resources, scenes, input or autoloads | `./tools/run_godot_tests.sh` or `.\tools\run_godot_tests.ps1` |
+| Scenes, resources, actors, input or autoloads | Also run `"${GODOT:-godot}" --headless --path . --quit-after 2` with isolated user data |
+| Cognition, NPC tasks, town life or server routes | Run `./tools/run_npc_cognition_checks.sh` or its PowerShell equivalent. This includes the unit suite |
+| MCP or client configuration | `npm --prefix tools/godot-mcp test` and check discovery in the affected client |
 
-PowerShell agents can run `.\tools\run_godot_tests.ps1`. macOS and Linux agents can run `./tools/run_godot_tests.sh`. Run script checks for changed `.gd` files, the Godot test runner after gameplay/UI/resource changes, and a short smoke test after scene, resource, actor, input, or autoload changes.
+See [Godot testing](docs/godot_testing.md) for the direct runner, integration scripts,
+filters and backend checks. Add regression coverage for behavior changes. Inspect output
+for script errors even on exit 0. Report failed, skipped or unavailable checks separately.
 
-## Commit Messages
+## Branches, commits and delivery
 
-When creating commits, use Conventional Commit messages:
-
-```text
-<type>(<optional scope>): <description>
-```
-
-Examples:
-
-```text
-feat(inventory): add item drag and drop
-fix(enemy-ai): prevent attacks while dead
-docs: document project folder structure
-chore: init
-```
-
-Allowed types:
-
-- `feat`: add, adjust, or remove API/UI/gameplay features.
-- `fix`: fix a bug from a previous feature.
-- `refactor`: restructure code without changing behavior.
-- `perf`: improve performance without changing behavior.
-- `style`: formatting or code style only.
-- `test`: add or correct tests.
-- `docs`: documentation-only changes.
-- `build`: build tools, dependencies, project version, or packaging.
-- `ops`: CI/CD, deployment, infrastructure, backups, monitoring, or recovery.
-- `chore`: repository maintenance such as initial commit or ignore files.
-
-Rules:
-
-- Use imperative, present tense descriptions: `add`, not `added` or `adds`.
-- Do not capitalize the first description letter.
-- Do not end the description with a period.
-- Do not use issue identifiers as scopes.
-- Use `!` before `:` for breaking changes, for example `feat(save)!: replace inventory save format`.
-- Add `BREAKING CHANGE:` in the footer for breaking changes.
-- Use default Git messages for merge and revert commits.
-
-## Branch and PR Workflow
-
-- Before implementing any feature, fix, refactor, or other non-trivial change, create or switch to a dedicated branch. Do not implement new work directly on `master`.
-- Before creating a new branch from `master`, always update local `master` from `origin/master` first and verify it is up to date.
-- Use conventional branch names without tool-specific prefixes:
-  - `feat/<short-kebab-description>`
-  - `fix/<short-kebab-description>`
-  - `refactor/<short-kebab-description>`
-  - `docs/<short-kebab-description>`
-  - `chore/<short-kebab-description>`
-- Choose the branch type to match the expected commit type. Keep the description short, lowercase, and kebab-case.
-- Commit and push only on the current feature branch unless explicitly instructed otherwise. Never force push unless explicitly requested.
-- After each completed agent chat turn that changes repository files, commit the completed changes with the proper Conventional Commit message and push the current feature branch, unless the user explicitly asks not to, the work is blocked, or the changes are only a checkpoint the user has asked to keep uncommitted.
-- Treat user approval phrases such as `feature is ready`, `looks good`, `ship it`, or `ready` as a request to finish the branch: review the diff, run the relevant validation, commit with the proper Conventional Commit message, push the feature branch, and create a PR targeting `master` unless the user explicitly says not to.
-- When asked to create a PR or when finishing an approved branch, target `master`.
-- Before creating a PR, review all changed code on the branch against `master`, improve anything that does not meet project practices, and run the relevant validation. Then create the PR with a concise title and summary of changes.
-- After opening the PR, leave review and merge decisions to the user on GitHub.
-
-## Architecture Rules
-
-- Keep reusable actor scene child names stable: `AnimatedSprite2D`, `HitBox`, `HitBox/CollisionShape2D`, `HurtBox`, and `StateMachine`.
-- Put shared actor mechanics in `BaseActor`.
-- Put player-only input, charge attack, and player tuning access in `BasePlayer`.
-- Put NPC-only patrol, dialog source data, interaction, blood particles, and hurt knockback in `BaseNpc`.
-- State scripts should call narrow actor methods instead of reading data resources directly.
-- Input actions belong in `project.godot`, not runtime scripts.
-- Dialog remains a narrow Autoload at `/root/DialogManager`; prefer adding helper classes under `game/ui/dialog/` over growing the manager directly.
-
-See `docs/actor_dialog_development.md` for extension recipes.
+1. Use a dedicated branch for non-trivial work. Never implement directly on `master`.
+   Before branching from `master`, fetch `origin`, fast-forward local `master` and verify
+   it matches `origin/master`. Preserve existing branch work and check the merge scope.
+2. Use `feat/`, `fix/`, `refactor/`, `docs/` or `chore/` with a short lowercase kebab-case
+   description and no tool prefix. Match the change type where possible.
+3. Review the diff and stage only intended files. At the end of each completed turn with
+   repository changes, commit and push the current feature branch unless blocked or the
+   user requests otherwise, including an uncommitted checkpoint. Push elsewhere or force
+   push only on explicit request.
+4. Use Conventional Commits, e.g. `fix(dialog): preserve page breaks`. Allowed types are
+   `feat`, `fix`, `refactor`, `perf`, `style`, `test`, `docs`, `build`, `ops` and `chore`.
+   Use an optional descriptive scope without issue IDs and a lowercase imperative
+   description without a final period. Breaking changes require `!` before the colon
+   and a `BREAKING CHANGE:` footer. Keep default merge and revert messages.
+5. For a requested PR or approval such as “ready”, “feature is ready”, “looks good” or
+   “ship it”, review the entire branch against `origin/master`, correct issues, validate,
+   commit and push, then open a concise PR targeting `master`. Leave review and merge
+   to the user unless explicitly asked to merge.

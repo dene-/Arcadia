@@ -1,6 +1,8 @@
 # Godot Testing
 
-This project uses a small Godot-native GDScript test runner instead of an external addon. It runs headlessly with the same Godot executable used by the project, so there is no package install step for agents, local development, or CI.
+The headless GDScript unit runner uses the project’s Godot executable and has no package
+dependencies. The [dialog backend](../tools/server/README.md) and
+[Godot MCP](../tools/godot-mcp/README.md) each have a separate npm install.
 
 ## Configure Godot
 
@@ -43,10 +45,11 @@ The wrapper scripts can be run from the project root or from inside `tools/`; th
 Direct Godot command:
 
 ```bash
-$GODOT --headless --path . --script res://tests/test_runner.gd
+"${GODOT:-godot}" --headless --path . --script res://tests/test_runner.gd
 ```
 
-Run the direct command from the project root. If `godot` is on `PATH`, replace `$GODOT` with `godot`.
+Run the direct command from the project root. The shell expression uses `godot` on PATH
+when `GODOT` is unset.
 
 ## Write Tests
 
@@ -95,7 +98,7 @@ Put small reusable test doubles in `tests/fixtures/`. Prefer pure `Resource`, `R
 Scene- and world-level checks live in `tests/integration/` and are not discovered by the unit runner. Each is a `SceneTree` script run directly, from the project root:
 
 ```bash
-$GODOT --headless --path . --fixed-fps 60 --script res://tests/integration/<name>.gd
+"${GODOT:-godot}" --headless --path . --fixed-fps 60 --script res://tests/integration/town_interiors_test.gd
 ```
 
 They exit non-zero on failure. Several need the locally installed licensed world assets or `GODOT` and skip otherwise (for example the full-world town scenarios); `pixel_camera_test` should also be run without `--headless` to check rendering. The town and navigation scripts (`town_life_world_test`, `town_traffic_test`, `town_interiors_test`, `actor_contacts_test`, `actor_navigation_test`) are described in [Town life](town_life.md#validation). The cognition scripts are:
@@ -118,7 +121,7 @@ Scenarios build on `tests/fixtures/npc_simulation_fixture.gd` and `npc_fake_deci
 Backend pieces can also run alone:
 
 ```bash
-cd tools/server && npm test
+npm --prefix tools/server test
 npm --prefix tools/server run evaluate -- --mock
 ```
 
@@ -126,20 +129,16 @@ npm --prefix tools/server run evaluate -- --mock
 
 ## Agent Validation
 
-Agents should run tests after changing gameplay, UI, Resources, scenes, autoloads, or input behavior:
+Use [the project validation table](../AGENTS.md#validation) to select checks. Replace
+the example script path for each changed file. A normal main-scene launch can write
+to `user://`. To isolate the smoke test on macOS or Linux, run these commands from
+the root with an absolute `GODOT` path or `godot` on PATH.
 
 ```bash
-$GODOT --headless --path . --script res://tests/test_runner.gd
-```
-
-For changed `.gd` files, also run Godot's script check when supported:
-
-```bash
-$GODOT --headless --path . --script res://path/to/changed_script.gd --check-only
-```
-
-After scene, resource, actor, input, or autoload changes, run a short smoke test:
-
-```bash
-$GODOT --headless --path . --quit-after 2
+"${GODOT:-godot}" --headless --path . --script res://game/actors/player/base_player.gd --check-only
+(
+  smoke_home="$(mktemp -d)" || exit 1
+  export HOME="$smoke_home" XDG_DATA_HOME="$smoke_home/data"
+  "${GODOT:-godot}" --headless --path . --quit-after 2
+)
 ```

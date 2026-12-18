@@ -1,18 +1,10 @@
 class_name PlayerController2D
 extends CharacterBody2D
 
-@export var speed: float = 300.0
-@export var jump_velocity: float = -420.0
-@export var gravity: float = 1200.0
+## Standalone input example. Arcadia's player routes movement through BasePlayer and its states.
+@export var speed: float = 40.0
 
-func _physics_process(delta: float) -> void:
-	var direction := Input.get_axis("move_left", "move_right")
-
-	if not is_on_floor():
-		velocity.y += gravity * delta
-
-	if Input.is_action_just_pressed("jump") and is_on_floor():
-		velocity.y = jump_velocity
-
-	velocity.x = direction * speed
+func _physics_process(_delta: float) -> void:
+	var direction := Input.get_vector(&"player_left", &"player_right", &"player_up", &"player_down")
+	velocity = direction * speed
 	move_and_slide()

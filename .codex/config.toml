@@ -1,0 +1,12 @@
+[mcp_servers.godot]
+command = "node"
+# Codex starts stdio servers in the session directory, which can be below the repo root.
+args = ["-e", '''
+const { execFileSync } = require("node:child_process");
+const { pathToFileURL } = require("node:url");
+const root = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
+import(pathToFileURL(root + "/tools/godot-mcp/start.mjs"));
+''']
+env_vars = ["GODOT", "GODOT_PATH"]
+startup_timeout_sec = 30
+tool_timeout_sec = 120

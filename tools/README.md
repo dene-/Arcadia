@@ -7,3 +7,4 @@ Tools can use their own runtime, package manager, and local configuration. Keep 
 Current tools:
 
 - `server/`: local Node.js dialog backend helper.
+- [Godot MCP](godot-mcp/README.md) connects Codex and Copilot to Godot 4.7.1.

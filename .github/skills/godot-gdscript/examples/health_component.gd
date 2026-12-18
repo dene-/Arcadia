@@ -6,7 +6,7 @@ signal died
 
 @export var max_health: int = 100:
 	set(value):
-		max_health = max(value, 1)
+		max_health = maxi(value, 1)
 		health = mini(health, max_health)
 
 var health: int = max_health

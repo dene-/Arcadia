@@ -12,4 +12,5 @@ func change_scene(path: String) -> void:
 		push_error("Failed to change scene to %s. Error: %d" % [path, error])
 		return
 
+	await get_tree().scene_changed
 	scene_changed.emit(path)

@@ -1,0 +1,21 @@
+{
+  "name": "arcadia-godot-mcp",
+  "private": true,
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "prepare": "npm run build --prefix node_modules/godot-mcp",
+    "start": "node start.mjs",
+    "test": "node test.mjs"
+  },
+  "dependencies": {
+    "godot-mcp": "https://codeload.github.com/Coding-Solo/godot-mcp/tar.gz/1209744fad78f3998f98c7394fd0f6ef50da5281",
+    "@modelcontextprotocol/sdk": "1.32.3"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "5.9.3"
+  },
+  "overrides": {
+    "@modelcontextprotocol/sdk": "$@modelcontextprotocol/sdk"
+  }
+}

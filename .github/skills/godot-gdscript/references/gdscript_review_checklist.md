@@ -1,50 +1,20 @@
-# GDScript Review Checklist
+# Arcadia GDScript review
 
-Use this checklist when reviewing Godot GDScript code.
+Prioritize concrete regressions. For each finding, identify the file and line, triggering
+condition, player-visible effect or broken contract, and a way to verify the fix.
 
-## Language and version
-
-- Code is Godot 4.x GDScript.
-- No C#, C++, VisualScript, shader code, Python, JavaScript, or pseudocode is introduced unless explicitly requested.
-
-## Style
-
-- File names use `snake_case.gd`.
-- Classes use `PascalCase`.
-- Functions, variables, signals, groups, and input actions use `snake_case`.
-- Constants and enum members use `CONSTANT_CASE`.
-- Private helpers and member variables use `_prefix`.
-- Code follows Godot ordering: annotations, class, extends, signals, enums, constants, exports, variables, onready variables, lifecycle, public methods, private methods, callbacks.
-
-## Typing
-
-- Functions have return types.
-- Parameters are typed.
-- Member variables are typed.
-- Signal callbacks are typed.
-- Typed arrays and dictionaries are used where practical.
-- `:=` is used only when inference is obvious.
-
-## Architecture
-
-- Scene responsibilities are clear.
-- Signals are used for cross-scene events.
-- Autoloads are used only for broad-scoped systems.
-- Reusable data is represented by `Resource`.
-- Data-only objects are not unnecessarily implemented as nodes.
-
-## Runtime correctness
-
-- Physics logic is in `_physics_process()`.
-- Visual/non-physics frame logic is in `_process()`.
-- Input is handled with Input Map actions.
-- Required child nodes/resources fail early with `assert()` or clear errors.
-- Signal connections do not duplicate accidentally.
-- Node paths are valid relative to the script owner.
-
-## Performance
-
-- Stable node references are cached.
-- Per-frame allocation is avoided when practical.
-- Idle processing is disabled.
-- Frequent resource loading is not done in performance-sensitive code.
+- Does the script parse in Godot 4.7.1 with typed parameters, returns, signals and fields?
+  Are dynamic values checked before conversion?
+- Are paths relative to the correct owner, including inherited scenes? Are connections,
+  UIDs, collision masks, Inspector values and resource sharing preserved?
+- Do state scripts use actor methods? Can a transition, callback or late response run
+  twice, operate on a freed node or override a newer decision?
+- Do input actions exist in `project.godot`? Do UI focus and dialog locks suppress the
+  right actions? Are movement and collision updates aligned with physics ticks?
+- Can the UI fit 240 × 160 with long text? Does it update from gameplay events?
+- For NPC changes, do perception, decisions, tasks and saves retain their
+  [documented owners](../../../../docs/npc_cognition_architecture.md)? Are providers mocked
+  and player saves isolated in tests?
+- Are frequent allocations, loads and tree lookups justified in frame callbacks?
+- Which [required checks](../../../../AGENTS.md#validation) ran? Distinguish a skipped
+  integration, headless run or untested rendering path from a verified result.

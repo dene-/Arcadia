@@ -4,7 +4,9 @@
 
 # Local tooling and editor state
 .venv/
-.vscode/
+.vscode/*
+!.vscode/mcp.json
+tools/godot-mcp/node_modules/
 tools/server/node_modules/
 tools/server/.env
 .DS_Store
