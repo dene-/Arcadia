@@ -8,6 +8,7 @@ const DroppedItemScene: PackedScene = preload("res://game/items/drops/dropped_it
 
 ## Shared player state, input, and helper methods for a reusable node-based state machine.
 
+const SHARDS_PER_HEART := 4
 const MOVE_LEFT_ACTION: StringName = &"player_left"
 const MOVE_RIGHT_ACTION: StringName = &"player_right"
 const MOVE_UP_ACTION: StringName = &"player_up"
@@ -92,6 +93,11 @@ func _ready() -> void:
 	_connect_pickup_area()
 	_connect_dialog_manager()
 	state_machine.initialize(self)
+
+## Recompute from the saved total so loading a world never stacks the bonus twice.
+func apply_heart_shards(count: int) -> void:
+	max_health = player_data.max_health + floori(float(count) / SHARDS_PER_HEART)
+	set_health(max_health)
 
 func get_inventory_data() -> InventoryDataResource:
 	return inventory_data

@@ -7,11 +7,12 @@ extends RefCounted
 ## Coordinates are 8-pixel terrain cells. Town and landmarks are authored and stable.
 const Site = preload("res://game/world/region/wilderness_site.gd")
 const RAIDERS: Array[StringName] = [&"goblin", &"base_orc", &"wild_orc"]
-const BOUNDS := Rect2i(-152, -120, 304, 240)
+const BOUNDS := Rect2i(-216, -170, 432, 340)
+const INNER := Rect2i(-152, -120, 304, 240)
 const TOWN := Rect2i(-48, -36, 106, 88)
 const PLAYER_SPAWN := Vector2(-112, 24)
 const RIVER_LEFT: int = 61
-const BRIDGES: Array[int] = [-68, 4, 76]
+const BRIDGES: Array[int] = [-68, 4, 76, -137, 137]
 ## Every town building is placed by hand around the winding streets below. `cell` is the
 ## door: the walls stand on the six rows above it and the dooryard on the four below.
 ## `extra` widens the footprint by that many 8 px columns. Art slots are in rekala.png.
@@ -114,6 +115,8 @@ var props: Array[Dictionary] = []
 var cover: Array[Dictionary] = []
 var enemies: Array[Dictionary] = []
 var _rng := RandomNumberGenerator.new()
+var secrets: Dictionary[StringName, Dictionary] = {}
+var trail_marks: Array[Vector2i] = []
 var sites: Dictionary[StringName, Site] = {}
 var _clearings: Dictionary[Vector2i, bool] = {}
 var _paths: Dictionary[Vector2i, bool] = {}
@@ -129,6 +132,8 @@ func generate(value: int) -> void:
 	cover.clear()
 	enemies.clear()
 	sites.clear()
+	secrets.clear()
+	trail_marks.clear()
 	_clearings.clear()
 	_paths.clear()
 	# Connected loops with three permanent river crossings. Inside the fence the through
@@ -178,8 +183,8 @@ func generate(value: int) -> void:
 	var noise := FastNoiseLite.new()
 	noise.seed = value
 	noise.frequency = 0.055
-	for y: int in range(BOUNDS.position.y + 2, BOUNDS.end.y - 2, 3):
-		for x: int in range(BOUNDS.position.x + 2, BOUNDS.end.x - 2, 3):
+	for y: int in range(INNER.position.y + 2, INNER.end.y - 2, 3):
+		for x: int in range(INNER.position.x + 2, INNER.end.x - 2, 3):
 			var cell := Vector2i(x, y) + Vector2i(_rng.randi_range(-1, 1), _rng.randi_range(-1, 1))
 			if is_reserved(cell, 3):
 				continue
@@ -190,6 +195,7 @@ func generate(value: int) -> void:
 			elif _rng.randf() < 0.65:
 				details.append({"cell": cell, "kind": _rng.randi_range(0, 4), "wet": wet})
 	_wilderness(packs)
+	_outer_woods(value)
 	_scatter(value)
 
 ## Carve additional routes only after sampling the old forest. The same seed
@@ -239,10 +245,119 @@ func _wilderness(packs: Dictionary[Vector2i, Array]) -> void:
 	_site("mire_end", "Mire End", "marsh", Vector2i(127, 99), ["zombie", "warg", "zombie"])
 	_site("reed_bank", "Reed Bank", "marsh", Vector2i(87, 94), ["bat", "zombie"])
 
+	_frontier()
 	trees = trees.filter(func(tree: Dictionary) -> bool: return not is_reserved(tree.cell, 3))
 	details = details.filter(func(item: Dictionary) -> bool: return not is_reserved(item.cell, 3))
 	for site: Site in sites.values():
 		site.dress(self)
+
+# Start a separate forest stream beyond the old boundary so expanding the
+# region doesn't reshuffle the inner woods or the original raider packs.
+func _outer_woods(value: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([value, "outer_woods"])
+	var groves := FastNoiseLite.new()
+	groves.seed = value
+	groves.frequency = 0.036
+	for y: int in range(BOUNDS.position.y + 3, BOUNDS.end.y - 2, 4):
+		for x: int in range(BOUNDS.position.x + 3, BOUNDS.end.x - 2, 4):
+			var cell := Vector2i(x + rng.randi_range(-1, 1), y + rng.randi_range(-1, 1))
+			if INNER.grow(1).has_point(cell) or is_reserved(cell, 3):
+				continue
+			var wet := is_swamp(cell)
+			if rng.randf() < 0.59 + groves.get_noise_2d(x, y) * 0.95:
+				trees.append({"cell": cell, "kind": 2 if wet else rng.randi_range(0, 1)})
+			else:
+				details.append({"cell": cell, "kind": rng.randi_range(0, 4), "wet": wet})
+
+func _frontier() -> void:
+	_road([Vector2i(-135, 4), Vector2i(-190, 4), Vector2i(-189, -63),
+		Vector2i(-177, -137), Vector2i(-86, -143), Vector2i(0, -137),
+		Vector2i(42, -137), Vector2i(98, -137), Vector2i(175, -138),
+		Vector2i(186, -66), Vector2i(186, 4), Vector2i(134, 4)], 1)
+	_road([Vector2i(-190, 4), Vector2i(-185, 71), Vector2i(-166, 141),
+		Vector2i(-91, 139), Vector2i(0, 137), Vector2i(45, 137), Vector2i(96, 137),
+		Vector2i(180, 138), Vector2i(186, 68), Vector2i(186, 4)], 1)
+	_road([Vector2i(0, -96), Vector2i(0, -137)], 2)
+	_road([Vector2i(0, 102), Vector2i(0, 137)], 2)
+	_road([Vector2i(-132, -94), Vector2i(-177, -137)], 1)
+	_road([Vector2i(-118, 94), Vector2i(-166, 141)], 1)
+	_road([Vector2i(132, -87), Vector2i(175, -138)], 1)
+	_road([Vector2i(127, 99), Vector2i(180, 138)], 1)
+	_site("iron_pass", "Iron Pass", "forge", Vector2i(-177, -137), ["wild_orc", "base_orc"])
+	_site("white_stairs", "White Stairs", "ruins", Vector2i(-86, -143), ["bat", "skeleton"])
+	_site("ice_watch", "Ice Watch", "watch", Vector2i(0, -137), ["skeleton", "skeleton"])
+	_site("owl_court", "Owl Court", "shrine", Vector2i(98, -137))
+	_site("last_light", "Last Light", "barrow", Vector2i(175, -138), ["skeleton", "zombie"])
+	_site("high_fang", "High Fang", "den", Vector2i(186, -66), ["warg", "wolf"])
+	_site("reed_gate", "Reed Gate", "marsh", Vector2i(186, 68), ["bat", "zombie"])
+	_site("sunken_bell", "Sunken Bell", "ruins", Vector2i(180, 138), ["zombie", "skeleton"])
+	_site("ferryman", "Ferryman’s Rest", "marsh", Vector2i(96, 137))
+	_site("honey_fold", "Honey Fold", "farm", Vector2i(-91, 139), ["goblin", "wolf"])
+	_site("ember_hold", "Ember Hold", "watch", Vector2i(-166, 141), ["wild_orc", "goblin"])
+	_site("thorn_cut", "Thorn Cut", "logging", Vector2i(-185, 71), ["wolf", "wolf"])
+	_site("hush_spring", "Hush Spring", "spring", Vector2i(-189, -63))
+
+	# Follow gold flowers off the road. No dirt path gives the secret away.
+	_secret("hazel", Vector2i(-68, 4), Vector2i(-61, 24))
+	_secret("orchid", Vector2i(0, -54), Vector2i(21, -48), true)
+	_secret("fox", Vector2i(-48, 83), Vector2i(-67, 102))
+	_secret("mist", Vector2i(108, -22), Vector2i(87, -32), true)
+	_secret("lily", Vector2i(105, 67), Vector2i(90, 51))
+	_secret("thistle", Vector2i(-189, -63), Vector2i(-165, -49), true)
+	_secret("frost", Vector2i(-86, -143), Vector2i(-59, -127))
+	_secret("dawn", Vector2i(98, -137), Vector2i(124, -152), true)
+	_secret("talon", Vector2i(186, -66), Vector2i(165, -42))
+	_secret("hollow", Vector2i(186, 68), Vector2i(202, 95), true)
+	_secret("heron", Vector2i(96, 137), Vector2i(122, 151))
+	_secret("clover", Vector2i(-91, 139), Vector2i(-116, 153), true)
+	for id: StringName in [&"iron_pass", &"last_light", &"sunken_bell", &"ember_hold"]:
+		secrets[id] = {"cell": sites[id].center + Vector2i(2, 3), "mode": &"guard"}
+
+func _secret(id: StringName, start: Vector2i, end: Vector2i, puzzle: bool = false) -> void:
+	secrets[id] = {"cell": end, "mode": &"chime" if puzzle else &"trail"}
+	var delta := Vector2(end - start)
+	var steps := ceili(delta.length())
+	for step: int in range(steps + 1):
+		var t := float(step) / steps
+		var bend := delta.normalized().orthogonal() * sin(t * TAU) * 2.5
+		var spot := start + Vector2i((delta * t + bend).round())
+		_take(_clearings, spot, 1)
+		if step > 3 and step % 4 == 0:
+			trail_marks.append(spot)
+	_take(_clearings, end, 8)
+	if id in [&"frost", &"talon"]:
+		# Two walls with opposite openings wind around the prize.
+		for x: int in range(-7, 8, 2):
+			for side: int in [-1, 1]:
+				props.append({"cell": end + Vector2i(x, side * 7), "name": "boulder",
+					"mirrored": side > 0})
+				if x * side < 4:
+					props.append({"cell": end + Vector2i(x, side * 3),
+						"name": "boulder_mossy", "mirrored": side > 0})
+		for y: int in range(-5, 6, 2):
+			for side: int in [-1, 1]:
+				if y * side >= -1:
+					props.append({"cell": end + Vector2i(side * 7, y), "name": "boulder",
+						"mirrored": side > 0})
+		return
+	var marsh := is_swamp(end)
+	for side: int in [-1, 1]:
+		for row: int in [-1, 1]:
+			var corner := end + Vector2i(side * 7, row * 5)
+			var prop := "willow" if marsh else "tree_fruit"
+			if puzzle:
+				prop = "pillar" if row < 0 else "menhir"
+			props.append({"cell": corner, "name": prop, "mirrored": side > 0})
+	# A broken wreath of local plants surrounds the resting place.
+	for i: int in 24:
+		if i % 6 == 0:
+			continue
+		var petal := Vector2.from_angle(i * TAU / 24) * Vector2(6, 5)
+		var plant := "cattail_b" if marsh else "mushroom"
+		if puzzle:
+			plant = "flower_white" if i % 2 == 0 else "flower_purple"
+		cover.append({"cell": end + Vector2i(petal.round()), "name": plant, "mirrored": i > 12})
 
 func _site(id: StringName, title: String, theme: StringName, center: Vector2i,
 		pack: Array[StringName] = []) -> void:

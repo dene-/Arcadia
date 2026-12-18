@@ -325,6 +325,7 @@ func test_reported_body_memory_loses_the_fighting_cue_but_combat_noise_keeps_it(
 func _revision_two(data: Dictionary) -> Dictionary:
 	var r2: Dictionary = data.duplicate(true)
 	r2.migration.revision = 2
+	r2.world.erase("treasures")
 	for state: Dictionary in r2.memory.npcs.values():
 		for entry: Dictionary in state.recent_dialogue:
 			for key: String in ["session_id", "minute", "delivered"]:
@@ -358,7 +359,7 @@ func test_revision_one_roots_upgrade_to_the_current_revision() -> void:
 
 func test_revision_two_history_joins_the_legacy_session() -> void:
 	var current: Dictionary = _migrated("v1_town")
-	assert_eq(current.migration.revision, 3)
+	assert_eq(current.migration.revision, NpcSaveMigration.REVISION)
 	var r2: Dictionary = _revision_two(current)
 	assert_false(NpcWorldSave.new().from_data(r2), "History without sessions is not loadable as is.")
 	var result: Dictionary = NpcSaveMigration.upgrade(r2)
@@ -404,3 +405,20 @@ func test_entries_that_cannot_become_evidence_fail_the_migration() -> void:
 		"kind": "k".repeat(NpcObservation.MAX_KIND_LENGTH + 1)}]
 	r1.memory.npcs.garrin_holt.next_observation_id = 2
 	assert_eq(NpcSaveMigration.upgrade(r1).error, "invalid_source")
+
+func test_revision_three_gains_empty_treasures_and_claims_round_trip_atomically() -> void:
+	var old := NpcWorldSave.new().to_data()
+	old.migration.revision = 3
+	old.world.erase("treasures")
+	var upgraded := NpcSaveMigration.upgrade(old)
+	assert_true(upgraded.ok)
+	var save := _loaded(upgraded.data)
+	assert_true(save.treasures.is_empty())
+	save.treasures.append("hazel")
+	var current := _loaded(save.to_data())
+	assert_eq(current.treasures, ["hazel"])
+	for invalid: Variant in [["hazel", "hazel"], [""], [42], {}]:
+		var broken := save.to_data()
+		broken.world.treasures = invalid
+		assert_false(current.from_data(broken))
+		assert_eq(current.treasures, ["hazel"])

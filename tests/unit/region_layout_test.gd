@@ -18,12 +18,12 @@ func test_saved_seed_reproduces_layout_and_generation_does_not_accumulate() -> v
 func test_saved_seed_keeps_forest_and_enemy_positions_from_earlier_versions() -> void:
 	var layout := RegionLayout.new()
 	layout.generate(274415)
-	assert_eq(layout.trees.size(), 2171)
-	assert_eq(layout.details.size(), 748)
+	assert_eq(layout.trees.size(), 3655)
+	assert_eq(layout.details.size(), 1810)
 	assert_eq(layout.trees[0], {"cell": Vector2i(-146, -119), "kind": 0})
 	assert_true(layout.trees.has({"cell": Vector2i(-62, -12), "kind": 0}))
-	assert_eq(layout.trees[-1], {"cell": Vector2i(145, 115), "kind": 2})
-	assert_eq(layout.details[-1], {"cell": Vector2i(146, 115), "kind": 0, "wet": true})
+	assert_true(layout.trees.has({"cell": Vector2i(145, 115), "kind": 2}))
+	assert_true(layout.details.has({"cell": Vector2i(146, 115), "kind": 0, "wet": true}))
 	assert_eq(layout.enemies[0].cell, Vector2i(-113, -70))
 	assert_eq(layout.enemies[0].species, &"goblin")
 	assert_eq(layout.enemies[34].cell, Vector2i(0, 68))
@@ -34,7 +34,7 @@ func test_forest_placement_keeps_routes_town_water_and_encounters_clear() -> voi
 		var layout := RegionLayout.new()
 		layout.generate(world_seed)
 		assert_true(layout.trees.size() > 2000)
-		assert_eq(layout.enemies.size(), 66)
+		assert_eq(layout.enemies.size(), 86)
 		for tree: Dictionary in layout.trees:
 			assert_true(RegionLayout.BOUNDS.has_point(tree.cell))
 			assert_false(layout.is_reserved(tree.cell, 3))
@@ -49,7 +49,7 @@ func test_quest_sites_and_guard_slots_survive_seed_changes() -> void:
 	previous.generate(1)
 	for value: int in [274415, 2147483646]:
 		layout.generate(value)
-		assert_eq(layout.sites.size(), 27)
+		assert_eq(layout.sites.size(), 40)
 		var slots: Dictionary[String, bool] = {}
 		var species: Dictionary[StringName, bool] = {}
 		for site: RegionLayout.Site in layout.sites.values():
@@ -229,3 +229,22 @@ func test_market_row_stands_on_cobbles_and_faces_the_shoppers() -> void:
 			for x: int in range(-13, 14):
 				var tile := Vector2i(((foot + Vector2(x, y)) / 8.0).floor())
 				assert_true(tile in layout.stone, "Market counter off the cobbles at %s" % tile)
+
+func test_outer_trails_keep_treasure_stable_across_seeds() -> void:
+	var layout := RegionLayout.new()
+	var previous := RegionLayout.new()
+	previous.generate(1)
+	layout.generate(274415)
+	assert_true(RegionLayout.BOUNDS.get_area() >= 2 * RegionLayout.INNER.get_area())
+	assert_eq(layout.secrets, previous.secrets)
+	assert_eq(layout.secrets.size(), 16)
+	assert_eq(layout.trail_marks, previous.trail_marks)
+	for id: StringName in layout.secrets:
+		var secret := layout.secrets[id]
+		assert_true(RegionLayout.BOUNDS.grow(-8).has_point(secret.cell))
+		assert_false(layout.is_water(secret.cell))
+		assert_false(RegionLayout.TOWN.has_point(secret.cell))
+		if secret.mode == &"guard":
+			assert_false(layout.sites[id].roster.is_empty())
+		else:
+			assert_false(layout.roads.has(secret.cell))

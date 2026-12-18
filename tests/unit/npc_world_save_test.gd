@@ -193,6 +193,7 @@ func test_knowledge_and_evidence_round_trip_and_a_revision_one_root_migrates_on_
 	assert_true(restored.evidence.contains_pending(observation.observation_id))
 	var r1: Dictionary = save.to_data()
 	r1.migration.revision = 1
+	r1.world.erase("treasures")
 	for state: Dictionary in r1.minds.minds.values():
 		state.version = 1
 		state.knowledge = {}

@@ -86,6 +86,10 @@ func rebuild() -> void:
 		player.world_space_label = "Rekala"
 		player.position = RegionLayout.PLAYER_SPAWN
 		player.reset_physics_interpolation()
+		var discovery := preload("res://game/world/region/wilderness_discovery.gd").new()
+		discovery.name = "Discovery"
+		generated.add_child(discovery)
+		discovery.build(layout, player, get_node("/root/NpcCognition").saves, atmosphere)
 		var camera: Camera2D = player.get_node("Camera2D")
 		camera.limit_left = RegionLayout.BOUNDS.position.x * 8
 		camera.limit_right = RegionLayout.BOUNDS.end.x * 8

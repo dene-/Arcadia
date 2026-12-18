@@ -1,6 +1,8 @@
 extends SceneTree
 
 ## Real-scene smoke and collision checks. Never touches the player's save or providers.
+const Discovery = preload("res://game/world/region/wilderness_discovery.gd")
+const Treasure = preload("res://game/world/region/wilderness_treasure.gd")
 var started: bool = false
 
 func _process(_delta: float) -> bool:
@@ -14,6 +16,7 @@ func _run() -> void:
 	cognition.save_game.path = OS.get_temp_dir().path_join("arcadia-region-check-%s.json" % OS.get_process_id())
 	cognition.save_game.region_seed = 274415
 	cognition.save_game.dead_npcs.clear()
+	cognition.save_game.treasures.clear()
 	cognition.store.from_save_data(NpcMemoryStore.new().to_save_data())
 	var world: Node2D = load("res://game/world/scenes/world.tscn").instantiate()
 	world.town_life_enabled = false
@@ -21,7 +24,8 @@ func _run() -> void:
 	current_scene = world
 	for actor: Node in get_nodes_in_group("npc_observers") + get_nodes_in_group("enemies"):
 		actor.process_mode = Node.PROCESS_MODE_DISABLED
-	world.get_node("BasePlayer").process_mode = Node.PROCESS_MODE_DISABLED
+	world.get_node("BasePlayer").set_physics_process(false)
+	world.get_node("BasePlayer/StateMachine").process_mode = Node.PROCESS_MODE_DISABLED
 	await physics_frame
 	await physics_frame
 	var space: PhysicsDirectSpaceState2D = world.get_world_2d().direct_space_state
@@ -53,8 +57,8 @@ func _run() -> void:
 	var residents: int = TownPopulation.FOUNDERS.size() + TownPopulation.MEMBERS.size()
 	if get_nodes_in_group("npc_observers").size() != residents:
 		failures.append("Expected %s residents" % residents)
-	if get_nodes_in_group("enemies").size() != 66:
-		failures.append("Expected 66 enemies")
+	if get_nodes_in_group("enemies").size() != 86:
+		failures.append("Expected 86 enemies")
 	var navigation: WorldNavigation = world.get_node("Region/WorldNavigation")
 	for site: RegionLayout.Site in world.layout.sites.values():
 		for role: StringName in site.anchors:
@@ -88,11 +92,76 @@ func _run() -> void:
 	_check_detail_crops(failures)
 	_check_town_placement(world, space, failures)
 	_check_town_routes(world, failures)
+	await _check_treasure(world, navigation.outdoors, failures)
 	print("Region physical checks: ", failures)
 	world.queue_free()
 	await process_frame
 	DirAccess.remove_absolute(cognition.save_game.path)
 	quit(0 if failures.is_empty() else 1)
+
+func _check_treasure(world: Node2D, navigation: TownNavigation, failures: Array[String]) -> void:
+	var player: BasePlayer = world.get_node("BasePlayer")
+	var discovery: Discovery = world.get_node("Region/Discovery")
+	var save: NpcWorldSave = root.get_node("NpcCognition").save_game
+	var initial := player.max_health
+	var dial: BuildingDoor = discovery.get_node("Dial_hare_well")
+	await _interact(player, dial)
+	if not discovery.tag.text.contains("tiles"):
+		failures.append("Dial did not reveal a bearing")
+	for id: StringName in world.layout.secrets:
+		var cache: Treasure = discovery.get_node(NodePath(id))
+		for target: Node2D in cache.get_children():
+			var path := navigation.route(RegionLayout.PLAYER_SPAWN, target.global_position)
+			if not navigation.clear_at(target.global_position) or path.is_empty() \
+					or path[-1] != target.global_position:
+				failures.append("Treasure unreachable at %s/%s" % [id, target.position])
+		if cache.chest.locked:
+			await _interact(player, cache.chest)
+			if cache.chest.opened:
+				failures.append("Bypassed guard lock at %s" % id)
+			for guard: BaseNpc in get_nodes_in_group("enemies"):
+				if guard.get_meta(&"site_id") == id:
+					guard.died.emit()
+			if cache.remaining != 0:
+				failures.append("Guard lock did not release at %s" % id)
+		if not cache.stones.is_empty():
+			if cache.chest.visible:
+				failures.append("Puzzle reward already visible at %s" % id)
+			var ordered := cache.stones.duplicate()
+			ordered.sort_custom(func(a: Treasure.Point, b: Treasure.Point) -> bool:
+				return a.marks < b.marks)
+			if cache.descending:
+				ordered.reverse()
+			await _interact(player, ordered[0])
+			await _interact(player, ordered[2])
+			if cache.progress != 0:
+				failures.append("Wrong order did not reset %s" % id)
+			for stone: Treasure.Point in ordered:
+				await _interact(player, stone)
+		await _interact(player, cache.chest)
+		if not cache.chest.opened or cache.chest.can_interact(player):
+			failures.append("Could not claim treasure once at %s" % id)
+		if discovery.tag.size.x > 240:
+			failures.append("Treasure feedback clipped at %s" % id)
+	await _interact(player, dial)
+	if discovery.tag.text != "All shards found!":
+		failures.append("Dial still points to a claimed treasure")
+	if player.max_health != initial + 4 or player.health != player.max_health:
+		failures.append("Unexpected heart reward")
+	var restored := NpcWorldSave.new()
+	restored.path = save.path
+	if restored.load_file() != OK or restored.treasures.size() != 16:
+		failures.append("Treasure claims did not survive reload")
+
+func _interact(player: BasePlayer, target: Node2D) -> void:
+	player.position = target.global_position + Vector2(0, 5)
+	player.reset_physics_interpolation()
+	await physics_frame
+	await physics_frame
+	Input.action_press(&"player_interact")
+	await physics_frame
+	Input.action_release(&"player_interact")
+	await physics_frame
 
 # An open door or gate can still be cut off by a fence further down the lane.
 func _check_town_routes(world: Node2D, failures: Array[String]) -> void:

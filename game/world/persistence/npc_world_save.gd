@@ -9,7 +9,7 @@ const LEGACY_WORLD_PATH: String = "user://npc_world.json"
 const LEGACY_MEMORY_PATH: String = "user://npc_memory.json"
 const _ROOT_KEYS: Array[String] = ["version", "migration", "world", "minds", "memory"]
 const _WORLD_KEYS: Array[String] = ["dead_npcs", "region_seed", "npc_seed", "life", "population",
-	"economy", "justice", "deaths"]
+	"economy", "justice", "deaths", "treasures"]
 const _MIGRATION_KEYS: Array[String] = ["source_version", "source_digest", "revision"]
 ## The single owner of directed relationships, shared by memory and life.
 var minds := NpcMindStore.new()
@@ -19,6 +19,7 @@ var population := TownPopulation.new()
 var economy := TownEconomy.new()
 var justice := TownJustice.new()
 var deaths := TownDeaths.new()
+var treasures: Array[String] = []
 var dead_npcs: Array[String] = []
 ## Zero means an older save or a new world; the region assigns a seed once.
 var region_seed: int = 0
@@ -89,7 +90,8 @@ func load_file() -> Error:
 
 func to_data() -> Dictionary:
 	return {"version": SAVE_VERSION, "migration": migration.duplicate(),
-		"world": {"dead_npcs": dead_npcs.duplicate(), "region_seed": region_seed, "npc_seed": npc_seed,
+		"world": {"treasures": treasures.duplicate(),
+			"dead_npcs": dead_npcs.duplicate(), "region_seed": region_seed, "npc_seed": npc_seed,
 			"life": life.to_data(), "population": population.to_data(), "economy": economy.to_data(),
 			"justice": justice.to_data(), "deaths": deaths.to_data()},
 		"minds": minds.to_data(), "memory": memory.to_save_data()}
@@ -103,6 +105,13 @@ func from_data(data: Variant) -> bool:
 	if saved_migration.is_empty() or not data.world is Dictionary or not _has_exactly(data.world, _WORLD_KEYS):
 		return false
 	var world: Dictionary = data.world
+	if not world.treasures is Array:
+		return false
+	var opened: Array[String] = []
+	for key: Variant in world.treasures:
+		if not key is String or key.is_empty() or key in opened:
+			return false
+		opened.append(key)
 	var ids: Variant = world.dead_npcs
 	if not ids is Array:
 		return false
@@ -140,6 +149,7 @@ func from_data(data: Variant) -> bool:
 	economy.from_data(validated_economy.to_data())
 	justice.from_data(validated_justice.to_data())
 	deaths.from_data(validated_deaths.to_data())
+	treasures = opened
 	dead_npcs = validated
 	region_seed = int(saved_seed)
 	npc_seed = int(saved_npc_seed)
