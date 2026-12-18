@@ -18,6 +18,8 @@ func _run() -> void:
 	cognition.save_game.dead_npcs.clear()
 	cognition.save_game.treasures.clear()
 	cognition.store.from_save_data(NpcMemoryStore.new().to_save_data())
+	var failures: Array[String] = []
+	_check_region_preview(failures)
 	var world: Node2D = load("res://game/world/scenes/world.tscn").instantiate()
 	world.town_life_enabled = false
 	# Simulate a saved artist edit before the world initializes.
@@ -34,7 +36,8 @@ func _run() -> void:
 	await physics_frame
 	await physics_frame
 	var space: PhysicsDirectSpaceState2D = world.get_world_2d().direct_space_state
-	var failures: Array[String] = []
+	if not world.get_node("UI").visible or not world.get_node("InventoryPanel").visible:
+		failures.append("Gameplay HUD layers are hidden")
 	if world.get_node("Region/Ground") != ground or ground.get_cell_atlas_coords(sample) != paint:
 		failures.append("World startup replaced the painted ground")
 	if _blocked(space, RegionLayout.PLAYER_SPAWN):
@@ -284,3 +287,27 @@ func _joined(image: Image, pixel: Vector2i, direction: Vector2i) -> bool:
 	if not Rect2i(Vector2i.ZERO, image.get_size()).has_point(pixel + direction):
 		return false
 	return image.get_pixelv(pixel).a > 0.5 and image.get_pixelv(pixel + direction).a > 0.5
+
+## Opening the terrain scene independently must show the same town without live AI.
+func _check_region_preview(failures: Array[String]) -> void:
+	var preview: Node2D = load("res://game/world/scenes/region.tscn").instantiate()
+	root.add_child(preview)
+	var residents := 0
+	var trees := 0
+	for child: Node in preview.get_children():
+		if child is AnimatedSprite2D and child.name.ends_with("Preview") \
+				and not child.name.begins_with("Enemy") and child.is_visible_in_tree():
+			residents += 1
+		if child is Sprite2D and child.name.begins_with("Tree") and child.is_visible_in_tree():
+			trees += 1
+	if residents != TownPopulation.FOUNDERS.size() + TownPopulation.MEMBERS.size():
+		failures.append("Region preview has %d residents" % residents)
+	if trees == 0:
+		failures.append("Region preview is missing trees")
+	for index: int in RegionLayout.HOMES.size():
+		var house := preview.get_node_or_null("House%d" % index) as Sprite2D
+		if house == null or house.texture == null or not house.is_visible_in_tree():
+			failures.append("Region preview is missing house %d" % index)
+	if not get_nodes_in_group("npc_observers").is_empty() or not get_nodes_in_group("enemies").is_empty():
+		failures.append("Region preview spawned live actors")
+	preview.free()

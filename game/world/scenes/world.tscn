@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://0jpkdben81jh"]
 
 [ext_resource type="Theme" uid="uid://cl6x7v62ql3jl" path="res://assets/art/ui/theme.tres" id="1_ic0uy"]
-[ext_resource type="Script" uid="uid://c5yc5m58walme" path="res://game/world/region/rekala_region.gd" id="1_x6m2n"]
+[ext_resource type="Script" path="res://game/world/world.gd" id="1_x6m2n"]
 [ext_resource type="PackedScene" uid="uid://c22fi8t3oskwr" path="res://game/actors/player/base_player.tscn" id="2_5m4im"]
 [ext_resource type="Texture2D" uid="uid://567r0anaxg4x" path="res://assets/art/ui/Selectors/_Selectors.png" id="4_k3n1d"]
 [ext_resource type="Script" uid="uid://bretixo0k4ska" path="res://game/resources/actors/player_data.gd" id="6_player_data_script"]
@@ -28,6 +28,7 @@ texture_filter = 1
 script = ExtResource("1_x6m2n")
 
 [node name="UI" type="CanvasLayer" parent="." unique_id=2094091056]
+visible = false
 
 [node name="PlayerHealthBar" type="ProgressBar" parent="UI" unique_id=1110383693]
 offset_left = 5.0
@@ -151,6 +152,7 @@ theme_type_variation = &"HudTag"
 horizontal_alignment = 1
 
 [node name="InventoryPanel" parent="." unique_id=707344228 instance=ExtResource("19_inventory")]
+visible = false
 player_path = NodePath("../BasePlayer")
 inventory_data = ExtResource("20_player_inventory")
 

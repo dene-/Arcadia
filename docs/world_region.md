@@ -71,7 +71,7 @@ The original village atlases live in `assets/art/tilesets/towns/`. The pack stil
 - `undergrowth.png` adds ground detail below the moving plants and shadows. Rows 0–9 have eight variants per surface, rows 10–13 contain 16 px flower and fern patches, and row 14 is for the market.
 - `homesteads.png` supplies room framing, floors, textiles, windows, hearths and furniture. The renderer combines these with the pack’s trade equipment, plants, pictures and smaller props. Interior art uses the same bottom-centre pivot as the village exteriors.
 
-Editor previews show static NPC and enemy sprites without AI, provider calls or access to the player save. Runtime enemies are named `Enemy00`, `Enemy01`, etc. beneath `World/Region` in the Remote tree.
+Both Region and World show the town, forest and static NPC and enemy sprites in the editor without AI, provider calls or access to the player save. The World HUD and inventory appear only during gameplay. Running Region alone opens a scenery preview. Runtime enemies are named `Enemy00`, `Enemy01`, etc. beneath `World/Region` in the Remote tree.
 
 Homes and the school have interiors. Barns and stores are exterior scenery.
 
@@ -79,7 +79,7 @@ Homes and the school have interiors. Barns and stores are exterior scenery.
 
 **All visuals must follow the game pixel grid.** A terrain tile measures eight game pixels per side. At integer zoom, each source pixel covers a solid square of display pixels. This also applies to the edges of shadows, lamp falloff, wind displacement, particles and their halos. Use nearest sampling and whole game pixels for drawn effects. Keep camera interpolation independent of this artwork rule.
 
-Use **Preview Hour** on the World node to inspect the light at different times without changing a save. In game, `TownLife` passes the saved clock and the active room’s lighting to `Region/Atmosphere`. Entering a room switches to its daylight or night tint and hides outdoor lights and particles. Leaving stops its firelight animation and restores the outdoor sky immediately. The HUD has its own canvas layer.
+Use **Preview Hour** on the Region node to inspect the light at different times without changing a save. In game, `TownLife` passes the saved clock and the active room’s lighting to `Region/Atmosphere`. Entering a room switches to its daylight or night tint and hides outdoor lights and particles. Leaving stops its firelight animation and restores the outdoor sky immediately. The HUD has its own canvas layer.
 
 - `game/world/region/effects/region_atmosphere.gd` shares materials within one region, caches stepped contact shadows by footprint and adds warm local lights to homes, lanterns and the forge.
 - `interior_lighting.gd` uses each room’s window and partition coordinates to clip the sunlight. `sunbeam.gdshader` draws a pane pattern on the floor and a fainter shaft with drifting dust above the furniture. Both passes sample whole game pixels and follow the outdoor sun.
