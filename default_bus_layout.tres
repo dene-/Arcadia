@@ -1,7 +1,27 @@
-[gd_resource type="AudioBusLayout" load_steps=2 format=3]
+[gd_resource type="AudioBusLayout" load_steps=8 format=3]
 
 [sub_resource type="AudioEffectHardLimiter" id="Limiter"]
 ceiling_db = -1.0
+
+[sub_resource type="AudioEffectLowPassFilter" id="Distance9"]
+cutoff_hz = 2350.0
+resonance = 0.25
+
+[sub_resource type="AudioEffectLowPassFilter" id="Distance10"]
+cutoff_hz = 3700.0
+resonance = 0.25
+
+[sub_resource type="AudioEffectLowPassFilter" id="Distance11"]
+cutoff_hz = 2350.0
+resonance = 0.25
+
+[sub_resource type="AudioEffectLowPassFilter" id="Distance12"]
+cutoff_hz = 2350.0
+resonance = 0.25
+
+[sub_resource type="AudioEffectPanner" id="water"]
+
+[sub_resource type="AudioEffectPanner" id="mill"]
 
 [resource]
 bus/0/effect/0/effect = SubResource("Limiter")
@@ -22,3 +42,27 @@ bus/7/name = &"World"
 bus/7/send = &"Master"
 bus/8/name = &"UI"
 bus/8/send = &"Master"
+bus/9/name = &"FarWorld"
+bus/9/send = &"World"
+bus/9/effect/0/effect = SubResource("Distance9")
+bus/9/effect/0/enabled = true
+bus/10/name = &"FarCombat"
+bus/10/send = &"Combat"
+bus/10/effect/0/effect = SubResource("Distance10")
+bus/10/effect/0/enabled = true
+bus/11/name = &"FarFootsteps"
+bus/11/send = &"Footsteps"
+bus/11/effect/0/effect = SubResource("Distance11")
+bus/11/effect/0/enabled = true
+bus/12/name = &"FarVoices"
+bus/12/send = &"Voices"
+bus/12/effect/0/effect = SubResource("Distance12")
+bus/12/effect/0/enabled = true
+bus/13/name = &"water"
+bus/13/send = &"Ambience"
+bus/13/effect/0/effect = SubResource("water")
+bus/13/effect/0/enabled = true
+bus/14/name = &"mill"
+bus/14/send = &"Ambience"
+bus/14/effect/0/effect = SubResource("mill")
+bus/14/effect/0/enabled = true

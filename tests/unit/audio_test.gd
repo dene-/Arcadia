@@ -34,9 +34,49 @@ func test_mixer_routes_and_imported_loops() -> void:
 		assert_not_null(stream)
 		assert_eq(stream.loop, key not in ["fallen", "farewell"])
 
-func test_footsteps_have_four_material_variants() -> void:
+func test_footsteps_have_eight_material_variants() -> void:
 	for material: String in ["grass", "leaves", "dirt", "soil", "stone", "bridge", "wood",
 			"parquet", "mud", "swamp", "snow"]:
-		for index: int in 4:
+		for index: int in 8:
 			var path := AudioMix.ROOT + "step_%s%d.wav" % [material, index]
 			assert_true(ResourceLoader.exists(path), path)
+
+func test_field_phrases_leave_room_for_ambience_and_yield_to_combat() -> void:
+	var score := ExplorationScore.new()
+	score.random.seed = 32
+	assert_eq(score.advance("woods", .2, true, false), "")
+	assert_eq(score.advance("woods", 8, true, true), "")
+	var first := score.advance("woods", .2, true, false)
+	assert_true(first.begins_with("field_woods"))
+	assert_eq(score.advance("woods", 60, true, false), "")
+	assert_eq(score.advance("river", 1, true, false), "")
+	var second := score.advance("woods", 30, true, false)
+	assert_true(second.begins_with("field_woods"))
+	assert_ne(second, first)
+	assert_eq(score.advance("woods", 60, true, false), "")
+	assert_eq(score.advance("woods", 30, true, false), "woods")
+	assert_eq(score.advance("battle", .01, true, false), "battle")
+	assert_eq(score.advance("woods", .1, true, false), "")
+
+func test_field_variations_are_one_shots() -> void:
+	for name: String in ExplorationScore.FIELDS:
+		for take: int in 3:
+			var path := AudioMix.ROOT + "field_%s%d.ogg" % [name, take]
+			var stream := load(path) as AudioStreamOggVorbis
+			assert_not_null(stream)
+			assert_false(stream.loop)
+			assert_true(stream.get_length() > 5)
+
+func test_step_bag_exhausts_takes_without_boundary_repeats() -> void:
+	var mix := AudioMix.new()
+	mix.random.seed = 4332
+	var last := ""
+	for cycle: int in 6:
+		var heard := {}
+		for step: int in 8:
+			var key := mix.variation("step_stone")
+			assert_ne(key, last)
+			assert_false(heard.has(key))
+			heard[key] = true
+			last = key
+	mix.free()

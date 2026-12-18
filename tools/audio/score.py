@@ -2,12 +2,11 @@
 from pathlib import Path
 
 import numpy as np
-from scipy import signal
+from piano import RATE, room, strike
 import soundfile as sf
 
-RATE = 32000
 OUT = Path(__file__).resolve().parents[2] / "assets/audio"
-# Tonic, BPM, scale, bass degrees, opening and answering phrases, orchestration.
+# Tonic, BPM, scale, bass degrees, opening and answering phrases, left-hand pattern.
 # A dot is a breath and a dash sustains the previous note.
 MODES = {
     "dorian": [0, 2, 3, 5, 7, 9, 10], "minor": [0, 2, 3, 5, 7, 8, 10],
@@ -15,148 +14,122 @@ MODES = {
     "major": [0, 2, 4, 5, 7, 9, 11],
 }
 SCORES = {
-    "rekala": (50, 84, "dorian", "03602543", "4-76 5-43 2--1 0-..", "..24 7-98 6-54 3---", "flute"),
-    "lanterns": (50, 62, "dorian", "05236030", "4--- ..76 5--- 4-..", "..24 7--- 6-4- 3---", "bell"),
-    "woods": (45, 70, "minor", "05360254", ".24- 8-7- 6--- .34-", "2--1 0-.. 5-4- 1---", "reed"),
-    "canopy": (45, 56, "dark", "01053610", "0--- .... 1-4- 3---", "..67 4--- ..10 1---", "choir"),
-    "mire": (41, 58, "dark", "01043160", "..10 .4-- 1--- ....", "3--- .67- 4--- ..1-", "reed"),
-    "stones": (48, 65, "minor", "05203564", "7--- 6-42 5--- ....", "2--3 4-7- 8-65 4---", "choir"),
-    "river": (55, 78, "folk", "03635014", ".42- 1-02 3-54 2-..", "7-46 5-32 1--2 4---", "bell"),
-    "hearth": (48, 72, "major", "05340134", "2-1- 0--2 4-52 3---", "5-4- 2-1- 0--- ....", "lute"),
+    "rekala": (50, 84, "dorian", "03602543", "4-76 5-43 2--1 0-..", "..24 7-98 6-54 3---", "arpeggio"),
+    "lanterns": (50, 62, "dorian", "05236030", "4--- ..76 5--- 4-..", "..24 7--- 6-4- 3---", "chime"),
+    "woods": (45, 70, "minor", "05360254", ".24- 8-7- 6--- .34-", "2--1 0-.. 5-4- 1---", "echo"),
+    "canopy": (45, 56, "dark", "01053610", "0--- .... 1-4- 3---", "..67 4--- ..10 1---", "still"),
+    "mire": (41, 58, "dark", "01043160", "..10 .4-- 1--- ....", "3--- .67- 4--- ..1-", "echo"),
+    "stones": (48, 65, "minor", "05203564", "7--- 6-42 5--- ....", "2--3 4-7- 8-65 4---", "still"),
+    "river": (55, 78, "folk", "03635014", ".42- 1-02 3-54 2-..", "7-46 5-32 1--2 4---", "chime"),
+    "hearth": (48, 72, "major", "05340134", "2-1- 0--2 4-52 3---", "5-4- 2-1- 0--- ....", "rocking"),
     "tavern": (50, 114, "dorian", "03603640", "0245 7-64 3453 2-10", "42.4 7654 3-12 0--.", "dance"),
     "market": (53, 102, "folk", "03063540", "2.42 5-43 2.10 1-..", "4-56 7.54 3-21 0---", "dance"),
-    "cemetery": (46, 54, "minor", "05320540", "4--- .... 3--- 2---", "1--- 0--- .... ..24", "choir"),
+    "cemetery": (46, 54, "minor", "05320540", "4--- .... 3--- 2---", "1--- 0--- .... ..24", "still"),
     "danger": (38, 86, "dark", "00100510", "0... 1... 0... ....", "4--- ..31 0... ....", "pulse"),
-    "battle": (50, 132, "minor", "00563054", "0474 8764 5-32 1-24", "7-97 6543 24.5 4-10", "war"),
-    "hunt": (45, 148, "dark", "01063010", "0.04 10.1 3.34 1-0.", "7874 6-31 4041 0-..", "war"),
-    "fallen": (50, 52, "minor", "0530", "7--6 4-32 1--- 0---", ".... .... .... ....", "choir"),
-    "farewell": (46, 60, "minor", "05360240", "4--- 5-42 3--- .210", "2-34 7--- 1--- 0---", "bell"),
-    "spring": (55, 90, "major", "03540314", "024- 5-42 3-21 0-..", "4-57 8-75 4-32 1---", "flute"),
-    "summer": (52, 94, "folk", "03603460", "4--5 7-64 2-02 3---", ".234 5-43 1-21 0---", "lute"),
-    "autumn": (48, 76, "minor", "05632540", "7-65 4--- 3-42 1-..", ".123 5-43 2-10 4---", "reed"),
-    "winter": (47, 60, "minor", "03520640", "7--- ..46 5--- 2-..", "4--- ..32 1--- 0---", "bell"),
+    "battle": (50, 132, "minor", "00563054", "0474 8764 5-32 1-24", "7-97 6543 24.5 4-10", "toccata"),
+    "hunt": (45, 148, "dark", "01063010", "0.04 10.1 3.34 1-0.", "7874 6-31 4041 0-..", "toccata"),
+    "fallen": (50, 52, "minor", "0530", "7--6 4-32 1--- 0---", ".... .... .... ....", "still"),
+    "farewell": (46, 60, "minor", "05360240", "4--- 5-42 3--- .210", "2-34 7--- 1--- 0---", "chime"),
+    "spring": (55, 90, "major", "03540314", "024- 5-42 3-21 0-..", "4-57 8-75 4-32 1---", "arpeggio"),
+    "summer": (52, 94, "folk", "03603460", "4--5 7-64 2-02 3---", ".234 5-43 1-21 0---", "rocking"),
+    "autumn": (48, 76, "minor", "05632540", "7-65 4--- 3-42 1-..", ".123 5-43 2-10 4---", "echo"),
+    "winter": (47, 60, "minor", "03520640", "7--- ..46 5--- 2-..", "4--- ..32 1--- 0---", "chime"),
 }
 
 
-def instrument(kind, hz, duration):
-    t = np.arange(int(RATE * (duration + 1.6))) / RATE
-    phase = 2 * np.pi * hz * t
-    vibrato = .09 * np.sin(29 * t) + .13 * np.sin(3 * t)
-    p = phase + vibrato
-    attack, release = .055, .38
-    if kind == "pad":
-        wave = sum(np.sin(phase * k + vibrato) for k in (.996, 1.003, 2.001)) / 3
-        attack, release = .62, .68
-    elif kind == "bass":
-        wave = np.sin(p) + .3 * np.sin(2 * p) + .13 * np.sin(3 * p)
-        attack, release = .023, .11
-    elif kind in ("bell", "lute"):
-        ratio = 3.507 if kind == "bell" else 2.002
-        wave = np.sin(p + 1.7 * np.exp(-7*t) * np.sin(ratio*p))
-        wave += .4 * np.sin(ratio*p) * np.exp(-4*t)
-        wave *= np.exp(-t * (1.7 if kind == "bell" else 4.7))
-        attack, release = .003, .26
-    elif kind == "drum":
-        wave = np.sin(phase + 20 * (1 - np.exp(-40*t))) * np.exp(-10*t)
-        attack, release = .001, .08
-    elif kind in ("frame", "jingle"):
-        skin = np.sin(2*np.pi*186*t + 1.8*np.sin(2*np.pi*77*t))*np.exp(-22*t)
-        rattle = np.random.default_rng(int(hz*100)).normal(size=len(t))
-        rattle = signal.sosfilt(signal.butter(2, [1000, 6500], fs=RATE, btype="bandpass", output="sos"), rattle)
-        wave = rattle*np.exp(-t*(16 if kind == "frame" else 26))
-        if kind == "frame":
-            wave = wave*.55 + skin
-        attack, release = .001, .06
-    elif kind == "choir":
-        wave = sum(np.sin(p * h) * a for h, a in [(1, .7), (2, .4), (3, .32), (5, .15)])
-        attack, release = .28, .62
-    elif kind in ("reed", "war"):
-        wave = sum(np.sin(h*p) / h for h in range(1, 9, 2))
-        attack, release = .025, .16
-    else:
-        wave = np.sin(p) + .24 * np.sin(2*p) + .08 * np.sin(3*p)
-    env = (1 - np.exp(-t / attack)) * np.exp(-np.maximum(t-duration, 0) / release)
-    return wave * env * np.clip((t[-1]-t)*15, 0, 1)
+# Degrees relative to the bass. Each entry is (beat, offset, dynamic, pedal length).
+LEFT = {
+    "arpeggio": [(0,-7,.45,3.8), (.62,-3,.29,2.95), (1.45,2,.32,2.2), (2.6,4,.28,1.1)],
+    "chime": [(0,-7,.35,3.9), (.08,0,.26,3.75), (2.5,4,.22,1.5)],
+    "echo": [(0,-7,.41,3.7), (1.5,0,.29,2.2), (1.59,2,.25,2.1)],
+    "still": [(0,-7,.36,4), (.12,-3,.28,3.7)],
+    "rocking": [(0,-7,.43,2), (.7,0,.33,1.2), (2,-3,.36,1.9), (2.66,2,.3,1.2)],
+    "dance": [(0,-7,.59,.65), (1,0,.34,.36), (1,2,.36,.34),
+              (2,-3,.49,.59), (3,0,.28,.4), (3,4,.32,.38)],
+    "pulse": [(0,0,.51,.48), (.73,4,.29,.45), (2.5,0,.4,.59)],
+    "toccata": [(0,-7,.81,.39), (.5,0,.41,.25), (1,4,.45,.28), (1.5,0,.55,.3),
+                (2,-7,.71,.42), (2.75,-3,.49,.28), (3,0,.65,.25), (3.5,4,.46,.32)],
+}
 
 
-def render(name, tonic, bpm, mode, roots, verse, answer, voice):
-    bar = round(240 * RATE / bpm)
-    bars = 4 if name == "fallen" else 8 if name == "farewell" else 32
-    mix = np.zeros((bars * bar, 2), dtype=np.float32)
-    rng = np.random.default_rng(tonic + bpm)
+def render(name, tonic, bpm, mode, roots, verse, answer, pattern):
+    bar = round(240*RATE/bpm)
+    bars = {"fallen": 4, "farewell": 8}.get(name, 32)
+    looping = bars == 32
+    mix = np.zeros((bars*bar, 2), dtype=np.float32)
+    random = np.random.default_rng(tonic*100+bpm)
+    fast = pattern in ("dance", "toccata", "pulse")
+    melody = (verse+answer).replace(" ", "")
+    # Carry the two hands through the same breaths, then stagger the fingers.
+    starts = np.arange(bars+1)*bar/RATE
+    starts[1:-1] += np.sin(np.arange(1, bars)*np.pi/4)*(.04 if fast else .14)
+    starts[1:-1] += random.normal(0, .014 if fast else .032, bars-1)
 
-    def note(beat, degree, length, kind, gain, pan=0):
-        midi = tonic + 12 * (degree // 7) + MODES[mode][degree % 7]
-        hz = 440 * 2 ** ((midi - 69) / 12)
-        mono = instrument(kind, hz, length * bar / (4 * RATE))
-        stereo = mono[:, None] * (gain * np.sqrt([1-pan, 1+pan]))
-        start = round(beat * bar / 4) % len(mix)
-        count = min(len(mono), len(mix)-start)
-        mix[start:start+count] += stereo[:count]
-        if count < len(mono) and name != "fallen":
-            mix[:len(mono)-count] += stereo[count:]
-
-    fast = voice in ("war", "dance", "pulse")
     for i in range(bars):
-        b = i * 4
-        root = int(roots[i % len(roots)])
-        if root > 4:
-            root -= 7
-        section = i // 8
-        note(b, root-7, 3.8, "bass", .29)
-        for j, offset in enumerate([0, 4, 9]):
-            note(b+j*.035, root+offset, 4, "pad", .34, (j-1)*.52)
-        if fast or (voice != "choir" and (section != 2 or i % 2)):
-            pattern = [0, 4, 7, 9, 4, 7, 2, 4] if section != 1 else [7, 4, 2, 4, 9, 7, 4, 2]
-            for j in range(8):
-                if not fast and j in [3, 6]:
+        section, measure = divmod(i, 8)
+        seconds = (starts[i+1]-starts[i])/4
+        bass = int(roots[measure])
+        if bass > 4:
+            bass -= 7
+        contour = [1, .84, 1.08, .74][section] * (.92+.11*np.sin(measure*.92))
+
+        def play(beat, degree, weight, hold):
+            midi = tonic+12*(degree//7)+MODES[mode][degree%7]
+            when = starts[i]+beat*seconds+random.normal(0, .009 if fast else .019)
+            velocity = weight*contour*random.uniform(.91, 1.08)
+            strike(mix, max(.012, when), midi, velocity, seconds*hold, looping)
+
+        if not (section == 1 and measure in [0, 3, 7] and not fast):
+            for beat, offset, weight, hold in LEFT[pattern]:
+                if section == 3 and beat > 1 and measure%2:
                     continue
-                note(b+j*.5, root+pattern[j], .42, "lute", .21 if fast else .14, (-1)**j*.39)
-        if fast:
-            for j in ([0, 1.5, 2, 2.75, 3.5] if voice == "war" else [0, 2]):
-                note(b+j, -7 if j % 2 == 0 else 0, .35, "drum", .53 if j == 0 else .31)
-        if voice in ("dance", "war"):
-            for j in (1, 3):
-                note(b+j, root+j, .36, "frame", .47 if voice == "war" else .23, -.18)
-            for j in range(4):
-                note(b+j+.51, root+j, .21, "jingle", .14 if j%2 else .09, .35)
-            if i%8 == 7:
-                for j in range(3):
-                    note(b+3.25+j*.25, j, .18, "frame", .21+j*.05, -.13)
-        if section == 2 and i%2 == 0:
-            note(b, root+11, 3, "bell", .18, -.4)
-        if i%4 or (section == 2 and i%8 == 0):
+                if not fast and measure in [3, 7] and beat > .5:
+                    continue
+                if pattern == "arpeggio" and measure%2 and offset > 0:
+                    offset += 2
+                play(beat, bass+offset, weight, hold)
+        if section == 2 and measure%2 == 0:
+            # A quietly rolled sixth or ninth below the return of the melody.
+            play(.06, bass, .34, 3.8)
+            play(.13, bass+5, .28, 3.6)
+        if section == 1 and measure in (2, 6):
             continue
-        phrase = (verse if i%8 == 0 else answer).replace(" ", "")
-        for j, symbol in enumerate(phrase):
-            if not symbol.isdigit():
+        for beat in range(4):
+            j = measure*4+beat
+            if not melody[j].isdigit():
                 continue
+            degree = int(melody[j])+7
             length = 1
-            while j+length < len(phrase) and phrase[j+length] == "-":
+            while j+length < len(melody) and melody[j+length] == "-":
                 length += 1
-            degree = int(symbol) + (0 if voice == "pulse" else 7)
-            if section == 1 and j > 7:
-                degree += 2
-            kind = "flute" if voice == "dance" else "bass" if voice == "pulse" else voice
-            note(b+j, degree, length*.89, kind, rng.uniform(.26, .36), .12)
-            if section == 3 and length >= 2:
-                note(b+j+.04, degree-2, length*.82, "choir", .16, -.28)
-    # Circular early echoes and a diffuse stereo tail preserve the loop boundary.
-    for ch in range(2):
-        dry = mix[:, ch].copy()
-        impulse = rng.normal(size=RATE*2) * np.exp(-np.arange(RATE*2)/(RATE*.49))
-        impulse[:1300] = 0
-        impulse *= .32 / np.linalg.norm(impulse)
-        tail = signal.oaconvolve(dry, impulse)
-        mix[:, ch] += tail[:len(mix)]
-        mix[:len(tail)-len(mix), ch] += tail[len(mix):]
-        mix[:, ch] += .16 * np.roll(dry, int(bar*(.1875+.0625*ch)))
-    mix = signal.sosfilt(signal.butter(2, 7100, fs=RATE, output="sos"), mix, axis=0)
-    mix = np.tanh(mix * .18 / np.std(mix))
-    if name in ("fallen", "farewell"):
-        mix[-RATE*3:] *= np.linspace(1, 0, RATE*3)[:, None]
-    mix[:160] *= np.linspace(0, 1, 160)[:, None]
-    mix[-160:] *= np.linspace(1, 0, 160)[:, None]
+            if section == 1:
+                degree += 7 if measure < 4 else -2
+            if section == 3 and measure >= 4:
+                degree -= 7
+            weight = (.82 if fast else .67) * (1 if beat in [0, 2] else .89)
+            delay = .14 if pattern == "dance" and beat%2 else 0
+            if pattern in ("arpeggio", "rocking", "echo", "chime"):
+                # Give each line its own pickups, hesitations and answering grace notes.
+                if beat == 3 and measure in [0, 3, 5]:
+                    delay = .5
+                elif beat == 2 and measure in [1, 4, 6]:
+                    delay = -.37
+                if section == 2 and beat == 1:
+                    play(.81, degree-1, weight*.48, .21)
+            play(beat+delay, degree, weight, length*(.69 if fast else 1.13))
+            if section == 2 and (length > 1 or beat == 0):
+                play(beat+.035, degree-2, weight*.62, length*.92)
+            if pattern == "toccata" and beat in (0, 2):
+                play(beat+.018, degree-7, weight*.65, .5)
+            if length >= 2 and section in (1, 2) and beat < 3:
+                play(beat+.77, degree+1, .35, .29)
+                play(beat+1.12, degree, .41, .67)
+        if measure == 7 and section in (0, 2):
+            for j, offset in enumerate([4, 7, 9]):
+                play(2.5+j*.43, bass+offset, .34+j*.058, 1.1)
+    room(mix, random, looping, .24 if fast else .38)
+    if not looping:
+        mix[-3*RATE:] *= np.linspace(1, 0, 3*RATE)[:, None]
     with sf.SoundFile(OUT / (name+".ogg"), "w", RATE, 2) as stream:
         for start in range(0, len(mix), 8192):
             stream.write(mix[start:start+8192])

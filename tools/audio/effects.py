@@ -102,22 +102,29 @@ def footsteps():
     }
     for material, (f, low, high, density) in materials.items():
         hard = density < 15
-        for i in range(4):
-            a = clock(.38)*0
-            for when, gain in [(0, 1), (rng.uniform(.046, .085), .57), (.13, .14)]:
+        for i in range(8):
+            a = clock(.42)*0
+            for when, gain in [(0, 1), (rng.uniform(.046, .085), .57), (rng.uniform(.109,.17), rng.uniform(.06,.18))]:
                 body = modes(.22, rng.uniform(63, 101), .046, [1, 1.42, 2.37, 3.2, 4.7])
                 surface = modes(.22, f, .056 if hard else .021, [1, 1.61, 2.76, 4.1, 5.36])
                 t = clock(.22)
                 collision = noise(t, 95, 780)*np.exp(-47*t)
                 add(a, when, gain*(body+.42*collision+surface*(.54 if hard else .21)))
                 add(a, when, friction(.022, low, high)*(.45 if hard else .16))
-            add(a, .01, friction(.185, low, high)*(.055 if hard else .135))
+            # Sole pressure travels from heel to toe and varies between strides.
+            roll = rng.uniform(.123, .223)
+            add(a, .01, friction(roll, low, high)*(.065 if hard else .175))
+            add(a, roll*.64, friction(roll*.77, low*.5, high*.75)*.089)
             add(a, .018, fractures(.23, density, low, high)*(.032 if hard else .082))
             if material in ("swamp", "mud"):
                 for _ in range(13):
                     add(a, rng.uniform(.06, .2), strike(rng.uniform(300, 1440), .075, -.6, .18)*.14)
             if material == "snow":
                 add(a, .072, friction(.17, 430, 1780)*.35)
+            if hard:
+                add(a, .012, modes(.31, f*.74, .11, [1, 1.47, 2.72, 4.9])*.17)
+            else:
+                a = signal.sosfilt(signal.butter(2, rng.uniform(2400, 4400), fs=RATE, output="sos"), a)
             save(f"step_{material}{i}", a)
 
 
@@ -207,7 +214,7 @@ def foley():
             add(a, .05*i, (tone+.35*strike(f, length, .02))*np.exp(-5*t/length))
         save(name, a)
     for name, low, high, duration, count in [
-        ("swing", 220, 1600, .22, 1), ("slash", 105, 2400, .51, 1),
+
         ("jump", 360, 2300, .19, 1), ("slide", 240, 2800, .31, 1),
         ("page", 1400, 6500, .14, 1), ("bag", 490, 2500, .16, 2),
         ("cloth", 730, 3900, .21, 1), ("saw", 540, 4000, .3, 4),
@@ -221,16 +228,14 @@ def foley():
             for j in range(count):
                 v = friction(duration, low, high)
                 v += .17*fractures(duration, 35, low, high)
-                if name in ("swing", "slash", "jump", "fade"):
+                if name in ("jump", "fade"):
                     t = clock(duration)
                     v += noise(t, 75, 430)*np.exp(-((t/duration-.51)*6)**2)
                     v += friction(duration, 1800, 7500)*.23
-                    if name in ("swing", "slash"):
-                        add(v, .024, modes(.19, 1340, .12, [1, 1.66, 2.35, 3.6])*.22)
-                add(a, j*duration*1.19, v)
+                add(a, j*duration*rng.uniform(1.09, 1.22), v*rng.uniform(.6, 1.0))
             save(name+str(i), a)
     for name, f, grit, count in [
-        ("hit", 97, .68, 1), ("heavy", 58, .54, 2), ("body", 74, .22, 2),
+
         ("chop", 260, .52, 3), ("loom", 400, .23, 4), ("wood", 162, .21, 3),
         ("drop", 329, .42, 1), ("stack", 385, .35, 4), ("pulse", 66, .05, 2),
         ("latch", 512, .49, 2), ("blood", 550, .61, 6), ("bubble", 760, .08, 6),
@@ -244,7 +249,7 @@ def foley():
                 if name in ("blood", "bubble"):
                     tone = strike(f*rng.uniform(.67, 1.61), .11, -.57, grit)
                     add(tone, .002, fractures(.06, 30, 420, 4810)*grit)
-                add(a, spacing*j, tone/(1+j*.35))
+                add(a, spacing*j*rng.uniform(.91, 1.08), tone/(1+j*.35))
             save(name+str(i), a[:round((spacing*(count-1)+.32)*RATE)])
     t = clock(.72)
     hinge = np.cumsum(70+24*np.sin(7*t)+11*noise(t, 2, 43))/RATE
@@ -267,16 +272,18 @@ def ambience():
         ("bog", 90, 430, .3), ("crickets", 350, 1900, .3), ("bees", 530, 2500, .4),
         ("birds", 520, 2650, .35), ("mill", 80, 410, .4), ("crowd", 190, 630, .33),
     ]:
-        t = clock(19)
-        a = noise(t, low, high) * (1+motion*(.56*np.sin(t*1.1)+.44*np.sin(t*2.35)))
+        t = clock(31)
+        gusts = np.interp(t, np.linspace(0, 31, 26), rng.uniform(-.85, .85, 26))
+        a = noise(t, low, high) * (1+motion*gusts)
+        a += noise(t, low*1.35, high*1.18)*(.28+.26*gusts)
         if name in ("rain", "pour", "water", "roof", "fire", "bog"):
             # Dense distant wash, sparse near impacts. Water bubbles have rising pitch
             # while raindrops on ground and shingles excite fixed resonant modes.
             a += noise(t, 100, 550)*(.68 if name in ("water", "pour") else .28)
             count = {"fire": 110, "bog": 23, "water": 470, "roof": 600}.get(name, 2300)
-            for _ in range(count):
+            for _ in range(round(count*31/19)):
                 f = rng.uniform(low, high)
-                when = rng.uniform(0, 19)
+                when = rng.uniform(0, 31)
                 if name in ("water", "bog"):
                     grain = strike(f, rng.uniform(.018,.064), -.21, .29)
                 elif name == "fire":
@@ -289,12 +296,12 @@ def ambience():
                         grain = np.cumsum(grain) * .17 * np.exp(-4*s/s[-1])
                 add(a, when, grain*rng.lognormal(.05, .55))
         elif name == "birds":
-            for _ in range(10):
+            for _ in range(6):
                 f = rng.uniform(1550, 3400)
-                start = rng.uniform(0, 19)
+                start = rng.uniform(0, 31)
                 for j in range(rng.integers(1, 5)):
                     s = clock(rng.uniform(.09, .29))
-                    add(a, start+j*.24, wave(f+360*np.sin(s*26+j))*np.hanning(s.size)*rng.uniform(1, 4))
+                    add(a, start+j*.24, wave(f+360*np.sin(s*26+j))*np.hanning(s.size)*rng.uniform(.8, 1.7))
         elif name in ("crickets", "bees"):
             for f in ([3980, 4580, 3410] if name == "crickets" else [196, 209, 416]):
                 for _ in range(14):
@@ -302,16 +309,16 @@ def ambience():
                     hz = f*rng.uniform(.94, 1.06)
                     flutter = np.maximum(0, np.sin(s*rng.uniform(110, 205)))**2
                     buzz = wave(hz+8*noise(s, 7, 50))+.22*noise(s, hz*.9, hz*1.14)
-                    add(a, rng.uniform(0,19), buzz*flutter*np.hanning(len(s))*3)
+                    add(a, rng.uniform(0,31), buzz*flutter*np.hanning(len(s))*3)
         elif name == "mill":
-            for start in np.arange(0, 19, .79):
+            for start in np.arange(0, 31, .79):
                 add(a, start, impact("mill", 120, .25, "wood")*3)
                 add(a, start+.06, friction(.65, 150, 1950))
         elif name == "crowd":
             # Distant activity behind the individual, live speech bubbles.
             a *= .21
             for _ in range(90):
-                start = rng.uniform(0, 19)
+                start = rng.uniform(0, 31)
                 if rng.random() < .72:
                     for step in range(rng.integers(2, 6)):
                         add(a, start+step*.34, impact("step", 108, .35, "soft")*1.6)
@@ -323,7 +330,7 @@ def ambience():
             a += noise(t, 274, 367)*(.5+.45*np.sin(1.15*t))
         if name in ("rain", "pour", "water", "roof", "fire", "bog"):
             for _ in range(56):
-                start = rng.uniform(0, 19)
+                start = rng.uniform(0, 31)
                 cloud = fractures(.52, 160, low, high, .007)
                 add(a, start, cloud * rng.uniform(.06, .25))
         else:
@@ -331,8 +338,61 @@ def ambience():
         save(name, a, True)
 
 
+def details():
+    """Short location-specific sounds and independent layers for moving actors."""
+    for i in range(3):
+        length = rng.uniform(.26, .43)
+        # Doppler-like bright leading edge, air passing the blade, blade ringing afterwards.
+        for name, width in [("swing", .72), ("slash", 1.15)]:
+            s = clock(length*width)
+            x = s/s[-1]
+            air = sum(noise(s, lo, hi)*np.exp(-((x-peak)/spread)**2)
+                      for lo, hi, peak, spread in [(1800, 6200, .26, .11),
+                                                   (520, 2000, .39, .15), (88, 580, .5, .19)])
+            air += wave(96+440*(1-x)**2)*np.sin(x*np.pi)**4*.72
+            blade = modes(.42, rng.uniform(1260, 1650), .13, [1, 1.02, 2.73, 4.12])
+            a = clock(.64)*0
+            add(a, 0, air)
+            add(a, s[-1]*.38, blade*.36)
+            save(name+str(i), a)
+        # Leather folds and a pair of small loosely attached fittings.
+        gear = friction(length, 380, 1560)*.62
+        for offset in (.036, .081, .18):
+            add(gear, offset*rng.uniform(.8, 1.2),
+                modes(.105, rng.uniform(1430, 2240), .03, [1, 1.68, 2.13, 3.9])*rng.uniform(.4, 1.3))
+        save("gear"+str(i), gear)
+        wet = friction(length, 580, 4400)*.34
+        for _ in range(38):
+            add(wet, rng.beta(2, 5)*length,
+                strike(rng.uniform(410, 3600), rng.uniform(.009, .052), -.33, .24)*rng.random())
+        save("wet"+str(i), wet)
+        save("brush"+str(i), friction(length, 850, 5300)+fractures(length, 78, 900, 6000)*.46)
+        # Distinct calls separated by uneven pauses. A single bird occupies one world point.
+        song = clock(2.4)*0
+        when = .01
+        for _ in range(3+i):
+            s = clock(rng.uniform(.095, .31))
+            x = s/s[-1]
+            curve = np.interp(x, [0, .22, .61, 1], [[0, 620, 340, -80], [480, 40, 210, 0],
+                                                    [-160, 260, 680, 510]][i])
+            hz = 1650+i*420+rng.uniform(-140, 160)+curve+44*np.sin(106*s)
+            call = wave(hz)+.17*wave(2*hz)+.033*noise(s, 2100, 4600)
+            add(song, when, call*np.sin(np.pi*x)**1.35*rng.uniform(.53, 1))
+            when += s[-1]+rng.uniform(.04, .27)
+        save("song"+str(i), song)
+        # More than one contact per action, with yielding body and granular outer material.
+        for name, hz, spacing in [("hit", 99, .014), ("heavy", 65, .025), ("body", 82, .09)]:
+            a = clock(.65)*0
+            add(a, 0, impact(name, hz, .65, "soft"))
+            add(a, spacing, impact(name, hz*.78, .23, "soft")*.72)
+            add(a, rng.uniform(.03, .065), friction(.19, 170, 1400)*.47)
+            if name == "heavy":
+                add(a, .085, modes(.46, 241, .135, [1, 2.1, 3.77, 5.2])*.55)
+            save(name+str(i), a)
+
+
 if __name__ == "__main__":
-    footsteps()
-    creatures()
-    foley()
-    ambience()
+    # Independent random streams keep edits to one family from reseeding the rest.
+    for seed, render in enumerate((footsteps, creatures, foley, ambience, details), start=4332):
+        rng = np.random.default_rng(seed)
+        render()

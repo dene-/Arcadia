@@ -12,18 +12,37 @@ filtered noise, impulse responses and seeded variation. No recordings, external
 sample libraries or network services are inputs. From the project root run
 
 ```sh
-python3 tools/audio/score.py
-python3 tools/audio/effects.py
+python3 -B tools/audio/score.py
+python3 -B tools/audio/field.py
+python3 -B tools/audio/effects.py
 python3 -B tools/audio/check.py
 "${GODOT:-godot}" --headless --path . --import
 ```
 
-The score has 20 pieces. Each row in `SCORES` gives a tonic in MIDI note numbers,
-tempo, mode, chord roots, two melodic phrases and the lead instrument. Digits are
+The piano score has 20 pieces and 27 shorter field phrases. Each row in `SCORES` gives a tonic in MIDI note numbers,
+tempo, mode, chord roots, two melodic phrases and a left-hand accompaniment. Digits are
 scale degrees starting from zero. A dash extends a note and a dot is a rest.
 The render wraps the reverb tails. Preserve the Godot import flags when replacing
-files. The tracks `fallen` and `farewell` play once. All other Ogg files loop.
+files. The tracks `fallen`, `farewell` and `field_*` play once. All other Ogg files loop.
 WAV cues are one-shots. Encoding can change Ogg serial numbers between runs.
+
+## Sound and performance
+
+`piano.py` models a hammer striking one to three strings with slightly different
+tunings. Higher partials decay faster. Attack, hammer noise, resonance and key
+release vary with velocity, register and pedal duration. Both hands follow the
+same tempo curve, with small timing differences between fingers. The renderer
+adds early reflections and a diffuse stereo tail.
+
+In the wilderness, `exploration_score.gd` holds off on new phrases during
+dialogue and severe storms. The rests lengthen while standing still. Sustained
+travel can bring back the full arrangement after two shorter phrases. Returning
+to a looping location theme resumes playback near the previous departure.
+
+The design draws on the [Breath of the Wild composer interview](https://nintendoeverything.com/breath-of-the-wild-composers-on-changing-up-zeldas-music-formula-and-more/)
+about making room for the environment, [Nintendo's developer interview](https://www.nintendo.com/my/interview/totk/index.html)
+on audible distance, and [Junya Osada's account of contact sounds](https://nintendoeverything.com/zelda-tears-of-the-kingdom-dev-sounds/).
+All music and sound assets are original to Arcadia.
 
 ## Playback and checks
 
@@ -34,7 +53,11 @@ WAV cues are one-shots. Encoding can change Ogg serial numbers between runs.
   `actor_audio.gd` tracks animation contacts, swings, activity and speech.
   Nearby bubbles use the existing dialogue oscillator for up to 32 characters.
 - `audio_mix.gd` owns the voice pool and loop players. Use the existing single
-  cue list, three numbered variations, or four variants for each footstep.
+  cue list, three numbered variations, or eight variants for each footstep.
+  Footfalls vary with actual travel speed, surface, wetness and landing.
+  A shuffled set of takes avoids repeating the same contact. Distant or
+  obstructed effects pass through low-pass filters before the ordinary mixer
+  buses. River and mill ambience pan as the player crosses their positions.
   The scene owns all playback, and no audio events are sent to NPC cognition.
 - Headless simulations default to silent playback. The integration test opts
   in and samples the actual master output. Run it at real time with a temporary

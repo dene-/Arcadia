@@ -15,6 +15,8 @@ var _beds: Dictionary[String, AudioStreamPlayer] = {}
 var _targets: Dictionary[String, float] = {}
 var _cache: Dictionary[String, AudioStream] = {}
 var _last: Dictionary[String, int] = {}
+var _bags: Dictionary[String, Array] = {}
+var _resume: Dictionary[String, float] = {}
 var _space: StringName
 var _ui_time: int = -100
 
@@ -36,6 +38,25 @@ func play(cue: String, actor: BaseActor, bus: StringName, db: float, pitch: floa
 	if audible(actor):
 		at(cue, actor.global_position, bus, db, pitch, actor == listener)
 
+## Draw each take once before repeating, without consuming gameplay randomness.
+func variation(cue: String) -> String:
+	if cue in UNIQUE:
+		return cue
+	var bag: Array = _bags.get(cue, [])
+	if bag.is_empty():
+		bag = range(8 if cue.begins_with("step_") else 3)
+		_bags[cue] = bag
+	var index := random.randi_range(0, bag.size() - 1)
+	if bag[index] == _last.get(cue, -1):
+		index = (index + 1) % bag.size()
+	_last[cue] = bag.pop_at(index)
+	return cue + str(_last[cue])
+
+func _obstructed(point: Vector2) -> bool:
+	var ray := PhysicsRayQueryParameters2D.create(listener.global_position, point, ActorFootprint.WORLD)
+	ray.exclude = [listener.get_rid()]
+	return not listener.get_world_2d().direct_space_state.intersect_ray(ray).is_empty()
+
 func at(cue: String, point: Vector2, bus: StringName, db: float, pitch: float = 1.0,
 		center: bool = false) -> void:
 	if not center and point.distance_to(listener.global_position) >= 180.0:
@@ -47,7 +68,7 @@ func at(cue: String, point: Vector2, bus: StringName, db: float, pitch: float = 
 	for voice: AudioStreamPlayer2D in _voices:
 		if not voice.playing:
 			free = voice
-		elif voice.bus == bus:
+		elif voice.bus == bus or voice.bus == "Far" + String(bus):
 			count += 1
 			if oldest == null or voice.get_playback_position() > oldest.get_playback_position():
 				oldest = voice
@@ -60,21 +81,21 @@ func at(cue: String, point: Vector2, bus: StringName, db: float, pitch: float = 
 		free.max_distance = 180.0
 		add_child(free)
 		_voices.append(free)
-	var key := cue
-	if cue not in UNIQUE:
-		var variants := 4 if cue.begins_with("step_") else 3
-		var index := (int(_last.get(cue, 0)) + random.randi_range(1, variants - 1)) % variants
-		_last[cue] = index
-		key += str(index)
+	var key := variation(cue)
+	var distance := point.distance_to(listener.global_position)
+	var muffled := not center and distance > 12 and _obstructed(point)
+	var distant := not center and (muffled or distance > 78)
 	if not _cache.has(key):
 		_cache[key] = load(ROOT + key + ".wav")
 	free.stop()
 	free.stream = _cache[key]
 	free.bus = bus
+	if distant and bus in [&"World", &"Combat", &"Voices", &"Footsteps"]:
+		free.bus = StringName("Far" + String(bus))
 	free.global_position = point
 	free.panning_strength = 0.0 if center else 1.0
-	free.volume_db = db
-	free.pitch_scale = pitch * random.randf_range(0.956, 1.044)
+	free.volume_db = db - (5.0 if muffled else 0.0)
+	free.pitch_scale = pitch if bus == &"UI" else pitch * random.randf_range(0.968, 1.032)
 	free.play()
 
 func _clear_previous_room() -> void:
@@ -88,13 +109,16 @@ func _clear_previous_room() -> void:
 func layers(wanted: Dictionary, music: String, talking: bool) -> void:
 	_targets.clear()
 	if not music.is_empty():
-		wanted[music] = -17.0 if talking else -10.0
+		var gain := -10.0 if music in ["battle", "hunt", "fallen"] else -12.0
+		wanted[music] = gain - (7.0 if talking else 0.0)
 	for key: String in wanted:
 		if not _beds.has(key):
 			var bed := AudioStreamPlayer.new()
 			bed.bus = &"Ambience"
 			if key == music:
 				bed.bus = &"Music"
+			elif key in ["water", "mill"]:
+				bed.bus = StringName(key)
 			elif key == "charge":
 				bed.bus = &"Combat"
 			elif key in ["rain", "pour", "roof", "gust"]:
@@ -103,16 +127,28 @@ func layers(wanted: Dictionary, music: String, talking: bool) -> void:
 			bed.volume_linear = 0.0
 			add_child(bed)
 			_beds[key] = bed
-			bed.play()
+			var offset := 0.0
+			if bed.stream is AudioStreamOggVorbis and bed.stream.loop:
+				if bed.bus == &"Music":
+					offset = _resume.get(key, 0.0)
+				elif bed.bus != &"Combat":
+					offset = random.randf() * bed.stream.get_length()
+			bed.play(offset)
 		_targets[key] = db_to_linear(wanted[key])
 
 func _process(delta: float) -> void:
 	_clear_previous_room()
 	for key: String in _beds.keys():
 		var bed := _beds[key]
-		var speed := 1.6 if bed.bus == &"Music" else 30.0 if key == "charge" else 4.0
 		var goal: float = _targets.get(key, 0.0)
+		var speed := 30.0 if key == "charge" else 4.0
+		if bed.bus == &"Music":
+			# Short phrases begin after silence. Preserve their first hammer attack.
+			speed = 24.0 if key.begins_with("field_") and goal > 0 else 1.6
 		bed.volume_linear = lerpf(bed.volume_linear, goal, 1.0 - exp(-speed * delta))
 		if goal == 0.0 and bed.volume_linear < 0.001:
+			if bed.bus == &"Music" and bed.stream.loop:
+				_resume[key] = bed.get_playback_position()
+			bed.stop()
 			bed.queue_free()
 			_beds.erase(key)

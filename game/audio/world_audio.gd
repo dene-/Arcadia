@@ -4,6 +4,9 @@ extends AudioMix
 var area := Soundscape.new()
 var life: TownLife
 var music := ""
+var score := ExplorationScore.new()
+var _theme := ""
+var _travel := 0.0
 var _candidate := ""
 var _dwell := 0.0
 var _elapsed := 0.0
@@ -191,16 +194,8 @@ func _update_mix(delta: float) -> void:
 	_last_weather = area.sky.weather
 	if listener.state_machine.is_in_state(&"charge_loop"):
 		wanted.charge = -18
-	_wildlife -= delta
-	if _wildlife <= 0 and space == &"outdoors":
-		_wildlife = random.randf_range(8, 24)
-		var cue := "owl" if area.sky.night else "twig"
-		if wanted.has("bog"):
-			cue = "frog"
-		elif RegionTown.CEMETERY.has_point(Vector2i(point / 8)):
-			cue = "crow"
-		if area.sky.weather not in ["blizzard", "downpour"]:
-			at(cue, point + Vector2.from_angle(random.randf()*TAU)*70, &"World", -19)
+	if space == &"outdoors":
+		_exterior(delta, point, wanted)
 	var next := area.theme(point, space)
 	if listener.health <= 0:
 		next = "fallen"
@@ -214,6 +209,54 @@ func _update_mix(delta: float) -> void:
 		_candidate = next
 		_dwell = 0
 	_dwell += delta
-	if music.is_empty() or _dwell >= 1.25 or next in ["battle", "fallen", "danger", "hunt", "farewell"]:
-		music = next
-	layers(wanted, music, _dialog.is_dialog_open())
+	if _theme.is_empty() or _dwell >= 1.25 or next in ["battle", "fallen", "danger", "hunt", "farewell"]:
+		_theme = next
+	var talking: bool = _dialog.is_dialog_open()
+	if listener.get_real_velocity().length_squared() > 9:
+		_travel = 3.0
+	else:
+		_travel = maxf(0, _travel - delta)
+	var busy: bool = talking or area.sky.weather in ["blizzard", "downpour"]
+	music = score.advance(_theme, delta, _travel > 0, busy)
+	layers(wanted, music, talking)
+
+func _exterior(delta: float, point: Vector2, wanted: Dictionary) -> void:
+	var cell := Vector2i((point / 8).floor())
+	if wanted.has("water"):
+		var river_x := (RegionLayout.river_left_at(cell.y) + 4) * 8.0
+		_pan(&"water", river_x - point.x)
+	if wanted.has("mill"):
+		_pan(&"mill", Soundscape.MILL.x - point.x)
+	_wildlife -= delta
+	if _wildlife > 0 or _danger > 0 or _battle > 0:
+		return
+	_wildlife = random.randf_range(6, 18)
+	if area.sky.weather in ["blizzard", "downpour"] or _dialog.is_dialog_open():
+		return
+	var cue := "owl" if area.sky.night else "song"
+	if wanted.has("bog") and area.sky.season != "winter":
+		cue = "frog"
+	elif RegionTown.CEMETERY.has_point(cell):
+		cue = "crow"
+	elif area.sky.season == "winter" or random.randf() < .24:
+		cue = "twig"
+	elif _clock in [5, 6, 7] and not area.sky.night:
+		_wildlife *= .55
+	var origin := point + Vector2.from_angle(random.randf()*TAU)*random.randf_range(38, 134)
+	if cue in ["song", "owl"]:
+		# Anchor a call to a nearby treetop when the generated forest is in range.
+		var best := 48.0 * 48.0
+		var perch := origin
+		for tree: Dictionary in area.layout.trees:
+			var spot := Vector2(tree.cell * 8)
+			var distance := spot.distance_squared_to(origin)
+			if distance < best:
+				best = distance
+				perch = spot
+		origin = perch
+	at(cue, origin, &"World", random.randf_range(-21, -15))
+
+func _pan(bus: StringName, offset: float) -> void:
+	var index := AudioServer.get_bus_index(bus)
+	var effect := AudioServer.get_bus_effect(index, 0) as AudioEffectPanner
+	effect.pan = clampf(offset / 140.0, -0.65, 0.65)

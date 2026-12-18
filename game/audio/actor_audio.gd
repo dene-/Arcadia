@@ -101,25 +101,35 @@ func _frame() -> void:
 	if contact == _step:
 		return
 	_step = contact
-	var running := clip.begins_with("run") or (npc == null and mix.listener.is_run_pressed())
+	var walk := npc.current_walk_speed() if npc != null else mix.listener.current_walk_speed()
+	var running := actor.get_real_velocity().length() > walk * 1.15
 	if running and not _ran:
-		mix.play("cloth", actor, &"Footsteps", -20)
+		mix.play("cloth", actor, &"Footsteps", -22)
 	if not running:
 		_steps = 0
-	_steps += 1
-	if _steps % 6 == 0:
-		mix.play("cloth", actor, &"Footsteps", -24)
-	if _steps % 22 == 0 and npc == null:
-		mix.play("sigh", actor, &"Voices", -23)
+	else:
+		_steps += 1
+		if _steps > 16 and npc == null and mix.random.randf() < .21:
+			mix.play("sigh", actor, &"Voices", -25)
+			_steps = 0
 	_ran = running
 	_footfall(false)
 
 func _footfall(landing: bool) -> void:
 	var material := area.surface(actor.global_position, actor.world_space)
-	var level := -16 if npc == null else -23
-	if landing or _ran:
-		level += 3 if landing else 2
-	mix.play("step_" + material, actor, &"Footsteps", level, 0.78 if landing else sqrt(pitch))
+	var speed := actor.get_real_velocity().length()
+	var pressure := 1.0 if landing else clampf(speed / 85.0, 0.1, 1.0)
+	var level := (-19.0 if npc == null else -26.0) + pressure * 5.0
+	level += mix.random.randf_range(-1.3, 1.0) - (0.9 if _step == 1 else 0.0)
+	var weight := 0.76 if landing else sqrt(pitch) * (1.04 - pressure * .09)
+	mix.play("step_" + material, actor, &"Footsteps", level, weight)
+	if actor.world_space == &"outdoors" and area.sky.weather in ["rain", "downpour"]:
+		mix.play("wet", actor, &"Footsteps", level - 9 + pressure*3)
+	elif material in ["grass", "leaves"] and mix.random.randf() < pressure * .67:
+		mix.play("brush", actor, &"Footsteps", level - 10)
+	if landing or mix.random.randf() < pressure * .38:
+		var cue := "gear" if npc == null or actor.is_in_group(&"town_guards") else "cloth"
+		mix.play(cue, actor, &"Footsteps", level - 10)
 
 ## Use the same character oscillator and timing as the dialogue typewriter.
 func speak(text: String) -> void:

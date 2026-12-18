@@ -27,7 +27,11 @@ func _run() -> void:
 	world.audio_enabled = true
 	root.add_child(world)
 	current_scene = world
-	var mix: WorldAudio = world.get_node("Region/WorldAudio")
+	var mix := world.get_node_or_null("Region/WorldAudio") as WorldAudio
+	if mix == null:
+		push_error("Audio failed to initialize")
+		quit(1)
+		return
 	var player := mix.listener
 	player.set_physics_process(false)
 	var capture := AudioEffectCapture.new()
@@ -43,6 +47,18 @@ func _run() -> void:
 	_check(peak > 0.0001 and peak < 1.0, "Empty or clipping master output")
 	AudioServer.remove_bus_effect(0, slot)
 	_check(mix._beds.has(mix.music), "No music")
+	mix.at("song", player.global_position + Vector2(110, 0), &"World", -18)
+	var filtered := false
+	for channel: AudioStreamPlayer2D in mix._voices:
+		if channel.bus == &"FarWorld":
+			filtered = true
+	_check(filtered, "Missing distance filter")
+	var river := Vector2(RegionLayout.river_left_at(4)*8, 32)
+	var panner := AudioServer.get_bus_effect(AudioServer.get_bus_index("water"), 0) as AudioEffectPanner
+	mix._exterior(.1, river, {"water": -20})
+	_check(panner.pan > 0, "River should sound to the right of west bank")
+	mix._exterior(.1, river + Vector2(72, 0), {"water": -20})
+	_check(panner.pan < 0, "River should sound to the left of east bank")
 	var resident: BaseNpc = get_first_node_in_group("town_residents")
 	resident.set_physics_process(false)
 	resident.global_position = player.global_position + Vector2(18, 0)

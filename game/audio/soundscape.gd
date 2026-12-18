@@ -2,6 +2,7 @@ class_name Soundscape
 extends RefCounted
 
 ## Map sound to the same eight-pixel cells used by terrain and room rendering.
+const MILL := Vector2(424, -48)
 var layout: RegionLayout
 var buildings: TownBuildings
 var sky: Dictionary = {"season": "spring", "night": false, "weather": "clear"}
@@ -85,7 +86,7 @@ func ambience(point: Vector2, space: StringName) -> Dictionary:
 	var bank := _river_distance(cell)
 	if bank < 17:
 		layers.water = -17 - bank * 1.4
-	var mill := point.distance_to(Vector2(424, -48))
+	var mill := point.distance_to(MILL)
 	if mill < 140:
 		layers.mill = -19 - mill * 0.15
 	if RegionLayout.is_swamp(cell):
@@ -108,7 +109,7 @@ func ambience(point: Vector2, space: StringName) -> Dictionary:
 				if sky.night:
 					layers.crickets = -31
 				else:
-					layers.birds = -26 if sky.season == "spring" else -30
+					layers.birds = -32 if sky.season == "spring" else -35
 					if sky.season == "summer":
 						layers.bees = -34
 	return layers
