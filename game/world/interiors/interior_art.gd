@@ -10,8 +10,6 @@ const FLOOR_ROWS: Dictionary[String, int] = {
 const DISPLAYS: Array[String] = [
 	"herbs", "bottles", "bolts", "mugs", "silks", "hams", "pelts", "wheat",
 ]
-const GLOW := Rect2i(208, 0, 48, 48)
-const SHADE := Rect2i(208, 48, 32, 16)
 const LAMP := Rect2i(152, 48, 8, 16)
 const FURNITURE: Dictionary[String, Rect2i] = {
 	"bookcase": Rect2i(0, 160, 16, 24), "bookcase_full": Rect2i(16, 160, 16, 24),
@@ -30,28 +28,41 @@ const WARES: Dictionary[String, Rect2i] = {
 	"furrier": Rect2i(144, 144, 16, 16),
 }
 
+var _shades: Dictionary[Vector2i, Texture2D] = {}
 var _plan: Dictionary
 var _bounds: Rect2i
 var _art := RegionArt.new()
 
-func build(room: Node2D, plan: Dictionary, job: String) -> void:
+func build(room: Node2D, plan: Dictionary, job: String) -> InteriorLighting:
 	_plan = plan
 	_bounds = Rect2i(plan.floor.position * 8, plan.floor.size * 8)
 	name = "InteriorArt"
 	z_index = -6
 	room.add_child(self)
+	var lighting := InteriorLighting.new()
+	room.add_child(lighting)
+	lighting.setup(plan)
 	var counts: Dictionary[String, int] = {}
 	for item: Dictionary in plan.props:
 		var kind: String = item.kind
-		var foot: Vector2 = item.foot
 		var index: int = counts.get(kind, 0)
 		counts[kind] = index + 1
 		var sprite := _furnish(room, item, _region(job, kind, index))
 		sprite.name = kind.to_pascal_case()
 		if kind in ["stool", "seat", "stool_round", "footstool"]:
 			sprite.z_index = -2
-		if kind in ["oven", "hearth", "furnace", "stove"]:
-			_light(room, foot - Vector2(0, 6))
+		# Mouths, grates and table edges use pixel offsets from the sprite's foot.
+		match kind:
+			"hearth", "furnace":
+				var y: int = -11 if kind == "hearth" else -12
+				lighting.fixture(sprite, Vector2i(0, y), InteriorLighting.Source.HEARTH)
+			"stove":
+				lighting.fixture(sprite, Vector2i(-3, -12), InteriorLighting.Source.GRATE)
+			"oven":
+				lighting.fixture(sprite, Vector2i(0, -17), InteriorLighting.Source.OVEN)
+			"table", "table_papers", "counter_ledger", "table_cloth", "table_meal":
+				if index == 0:
+					lighting.fixture(sprite, Vector2i(-4, -15), InteriorLighting.Source.CANDLE)
 	for group: String in plan.seats:
 		for point: Vector2 in plan.seats[group]:
 			_seat(room, point, group == "pupils")
@@ -59,7 +70,8 @@ func build(room: Node2D, plan: Dictionary, job: String) -> void:
 		var point := Vector2(side, 0)
 		var lamp := _sprite(room, LAMP, point - Vector2(4, 8))
 		lamp.z_index = -3
-		_light(room, point)
+		lighting.fixture(lamp, Vector2i(4, 6), InteriorLighting.Source.LANTERN)
+	return lighting
 
 func _region(job: String, kind: String, index: int) -> Rect2i:
 	if job == "watch_house" and kind == "table_tools":
@@ -111,11 +123,6 @@ func _seat(room: Node2D, foot: Vector2, round_seat: bool) -> void:
 	stool.offset = Vector2(-4, -6)
 	stool.z_index = -2
 
-func _light(room: Node2D, point: Vector2) -> void:
-	var glow := _sprite(room, GLOW, point - Vector2(24, 24))
-	glow.name = "Lamplight"
-	glow.z_index = 1
-
 func _draw() -> void:
 	for zone: Array in _plan.floors:
 		var area: Rect2i = zone[0]
@@ -143,9 +150,12 @@ func _draw() -> void:
 	for wall: Rect2 in TownInteriorLayout.partition_rects(_plan):
 		_edge_shade(Rect2i(wall))
 	for footprint: Rect2 in TownInteriorLayout.footprints(_plan):
-		var size := footprint.size + Vector2(8, 6)
-		var origin := (footprint.get_center() - size * 0.5).round()
-		draw_texture_rect_region(ATLAS, Rect2(origin, size), SHADE)
+		# Native-size contact patches keep their steps aligned at every integer zoom.
+		var size := Vector2i(footprint.size) + Vector2i(8, 6)
+		if not _shades.has(size):
+			_shades[size] = RegionAtmosphere.pixel_falloff(size, 5)
+		var origin := (footprint.get_center() - Vector2(size) * 0.5).round()
+		draw_texture(_shades[size], origin, Color(0.13, 0.055, 0.11, 0.56))
 	_walls()
 	_partitions()
 
@@ -190,7 +200,7 @@ func _walls() -> void:
 		else:
 			var prop: Array = TownInteriorLayout.PROPS[picture.kind]
 			var size: Vector2i = prop[1].size
-			var point := Vector2i(picture.x, top - 15) - size / 2
+			var point := Vector2i(picture.x, top - 15) - Vector2i(size.x >> 1, size.y >> 1)
 			var frame: int = 120 if size.x == 8 else 144
 			if picture.kind in ["wall_swords", "wall_rack"]:
 				_stamp(Rect2i(192, 192, 24, 16), Vector2i(picture.x - 12, top - 23))

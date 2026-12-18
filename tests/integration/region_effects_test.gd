@@ -36,6 +36,7 @@ func _run() -> void:
 	await _check_shadows(view, sky)
 	await _check_overlap(view, sky, art, scene)
 	await _check_night(view, sky)
+	await _check_interior(view, scene, sky)
 	sky.set_minute(720.0)
 	# Isolate sprite pixels from shadows and motes for exact frame comparisons.
 	sky.hide()
@@ -110,6 +111,39 @@ func _check_night(view: SubViewport, sky: RegionAtmosphere) -> void:
 	var without_motes: Image = await _capture(view, 1)
 	if reference.get_data() == without_motes.get_data():
 		_failures.append("No fireflies visible in the test patch")
+
+func _check_interior(view: SubViewport, scene: Node2D, sky: RegionAtmosphere) -> void:
+	var room := Node2D.new()
+	room.position = Vector2(64, 56)
+	room.y_sort_enabled = true
+	scene.add_child(room)
+	var plan := TownInteriorLayout.create("butcher", 274415, "test")
+	var lights := InteriorArt.new().build(room, plan, "butcher")
+	# Compare the same two floor pixels across hours so wood grain cannot fake movement.
+	var morning_patch := Vector2i(95, 43)
+	var noon_patch := Vector2i(111, 43)
+	var morning: Image
+	for hour: int in [8, 13, 19, 23]:
+		sky.set_minute(hour * 60, lights)
+		lights.set_process(false)
+		await RenderingServer.frame_post_draw
+		var reference: Image = await _capture(view, 1)
+		await _check_scales(view, reference, "interior at hour %d" % hour)
+		if hour == 8:
+			morning = reference
+		if hour == 13:
+			if morning.get_pixelv(morning_patch).g <= reference.get_pixelv(morning_patch).g + 0.1:
+				_failures.append("Missing morning shaft west of the window")
+			if reference.get_pixelv(noon_patch).g <= morning.get_pixelv(noon_patch).g + 0.1:
+				_failures.append("Missing midday shaft beneath the window")
+		if hour == 23:
+			lights._process(0.35)
+			var flicker := await _capture(view, 1)
+			if flicker.get_data() == reference.get_data():
+				_failures.append("Indoor firelight stayed frozen")
+			await _check_scales(view, flicker, "moving flames")
+	sky.set_minute(720.0)
+	room.free()
 
 func _check_scales(view: SubViewport, reference: Image, effect: String) -> void:
 	for scale: int in [3, 6]:

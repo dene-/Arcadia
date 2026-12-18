@@ -218,10 +218,12 @@ func _process(delta: float) -> void:
 
 func _update_environment() -> void:
 	_clock.text = save_game.life.clock_text()
-	var indoors: bool = false
+	var lighting: InteriorLighting
 	for player: BasePlayer in get_tree().get_nodes_in_group(&"players"):
-		indoors = indoors or player.world_space != &"outdoors"
-	_atmosphere.set_minute(save_game.life.minute, indoors)
+		if buildings.rooms.has(player.world_space):
+			lighting = buildings.rooms[player.world_space].lighting
+			break
+	_atmosphere.set_minute(save_game.life.minute, lighting)
 
 func _exit_tree() -> void:
 	decisions.request_settled.disconnect(_on_request_settled)

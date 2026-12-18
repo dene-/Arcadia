@@ -8,7 +8,8 @@ const CANOPY: Shader = preload("res://game/world/region/effects/canopy.gdshader"
 const WIND: Shader = preload("res://game/world/region/effects/wind.gdshader")
 const WINDOWS: Shader = preload("res://game/world/region/effects/window_light.gdshader")
 const NIGHT := Color(0.48, 0.53, 0.7)
-const INTERIOR := Color(1.0, 0.96, 0.88)
+const INTERIOR_DAY := Color(0.91, 0.87, 0.82)
+const INTERIOR_NIGHT := Color(0.46, 0.48, 0.65)
 const LAMP_STEP := 1.0 / 12.0
 
 var ambient := CanvasModulate.new()
@@ -25,7 +26,7 @@ var _cookies: Dictionary[int, Texture2D] = {}
 var _occlusion: Dictionary[Vector2i, Texture2D] = {}
 var _night: float = 0.0
 var _minute: int = -1
-var _inside: bool = false
+var _room: InteriorLighting
 var _time: float = 0.0
 var _elapsed: float = 0.0
 
@@ -50,17 +51,25 @@ func _init() -> void:
 	set_minute(720.0)
 
 ## A single update per game minute, plus immediate changes on door transitions.
-func set_minute(value: float, indoors: bool = false) -> void:
+func set_minute(value: float, room: InteriorLighting = null) -> void:
 	var minute: int = posmod(floori(value), 1440)
-	if _minute == minute and _inside == indoors:
+	if _minute == minute and _room == room:
 		return
 	_minute = minute
-	_inside = indoors
+	if is_instance_valid(_room) and _room != room:
+		_room.deactivate()
+	_room = room
+	var indoors: bool = room != null
 	var hour: float = minute / 60.0
 	var day: float = smoothstep(5.0, 8.0, hour) * (1.0 - smoothstep(18.0, 21.0, hour))
 	var gold: float = 4.0 * day * (1.0 - day)
 	var sky := NIGHT.lerp(Color.WHITE, day).lerp(Color(1.05, 0.74, 0.57), gold * 0.78)
-	ambient.color = INTERIOR if indoors else sky
+	if indoors:
+		var tint := INTERIOR_NIGHT.lerp(INTERIOR_DAY, day)
+		ambient.color = tint.lerp(Color(0.91, 0.61, 0.46), gold * 0.65)
+		room.illuminate(self, day, sun_projection(hour).x)
+	else:
+		ambient.color = sky
 	_night = 0.0 if indoors else 1.0 - day
 	_motes.visible = not indoors
 	_motes.night = _night
@@ -96,16 +105,19 @@ func lamp(foot: Vector2, radius: float) -> void:
 	var light := PointLight2D.new()
 	light.name = "Lantern%d" % _lamps.size()
 	light.position = foot
-	var diameter := roundi(radius * 2.0)
-	if not _cookies.has(diameter):
-		_cookies[diameter] = _falloff(Vector2i.ONE * diameter, 24)
-	light.texture = _cookies[diameter]
+	light.texture = lamp_texture(roundi(radius * 2.0))
 	light.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	light.color = Color(1.0, 0.63, 0.28)
 	light.enabled = _night > 0.0
 	light.energy = _night
 	add_child(light)
 	_lamps.append(light)
+
+## Indoor and outdoor light sources share native-size stepped textures.
+func lamp_texture(diameter: int) -> Texture2D:
+	if not _cookies.has(diameter):
+		_cookies[diameter] = pixel_falloff(Vector2i.ONE * diameter, 24)
+	return _cookies[diameter]
 
 func windmill(mill: AnimatedSprite2D) -> void:
 	contact(mill.position, Vector2(36, 16))
@@ -161,7 +173,7 @@ func _draw() -> void:
 
 func _contact_texture(size: Vector2i) -> Texture2D:
 	if not _occlusion.has(size):
-		_occlusion[size] = _falloff(size, 5)
+		_occlusion[size] = pixel_falloff(size, 5)
 	return _occlusion[size]
 
 func actor_contact(actor: Node2D) -> void:
@@ -173,7 +185,7 @@ func actor_contact(actor: Node2D) -> void:
 	shade.z_index = -1
 	actor.add_child(shade)
 
-func _falloff(size: Vector2i, steps: int) -> Texture2D:
+static func pixel_falloff(size: Vector2i, steps: int) -> Texture2D:
 	var image := Image.create_empty(size.x, size.y, false, Image.FORMAT_RGBA8)
 	for y: int in range(size.y):
 		for x: int in range(size.x):

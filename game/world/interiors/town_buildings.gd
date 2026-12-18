@@ -205,6 +205,9 @@ func move_player(player: BasePlayer, destination: StringName) -> void:
 		camera.limit_bottom = int(room.global_position.y) + 80
 	camera.reset_smoothing()
 	camera.force_update_scroll()
+	# Reset after applying the destination limits. Otherwise the newly lit scene
+	# renders from an interpolated camera position between the two spaces.
+	camera.reset_physics_interpolation()
 
 func _next_leg(npc: BaseNpc, id: String) -> void:
 	var journey: Dictionary = _journeys[id]

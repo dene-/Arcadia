@@ -50,9 +50,11 @@ Homes and the school have interiors. Barns and stores are exterior scenery. Enem
 
 **All visuals must follow the game pixel grid.** A terrain tile measures eight game pixels per side. At integer zoom, each source pixel covers a solid square of display pixels. This also applies to the edges of shadows, lamp falloff, wind displacement, particles and their halos. Use nearest sampling and whole game pixels for drawn effects. Keep camera interpolation independent of this artwork rule.
 
-Use **Preview Hour** on the World node to inspect the light at different times without changing a save. In game, `TownLife` passes the saved clock and the player's indoor state to `Region/Atmosphere`. Entering a room restores the indoor tint and hides outdoor lights and particles. The HUD has its own canvas layer.
+Use **Preview Hour** on the World node to inspect the light at different times without changing a save. In game, `TownLife` passes the saved clock and the active room’s lighting to `Region/Atmosphere`. Entering a room switches to its daylight or night tint and hides outdoor lights and particles. Leaving stops its firelight animation and restores the outdoor sky immediately. The HUD has its own canvas layer.
 
 - `game/world/region/effects/region_atmosphere.gd` shares materials within one region, caches stepped contact shadows by footprint and adds warm local lights to homes, lanterns and the forge.
+- `interior_lighting.gd` uses each room’s window and partition coordinates to clip the sunlight. `sunbeam.gdshader` draws a pane pattern on the floor and a fainter shaft with drifting dust above the furniture. Both passes sample whole game pixels and follow the outdoor sun.
+- `firelight.png` uses eight 16 × 16 frames per row for tapers, lanterns, hearths, grates, oven coals and unlit tapers. Flames sort with their furniture. Their light textures use the same nearest-sampled falloff as outdoor lamps. Only the active room updates flicker, at 12 steps per second.
 - `projected_shadow.gdshader` projects sprite silhouettes from their feet. It samples at whole game pixel centres, including at diagonal edges. The SunShadows canvas group combines opaque silhouettes before applying daylight opacity once. Contact shading stays separate.
 - `canopy.gdshader` moves each tree crown as a unit by up to one game pixel in either direction. The lowest seven pixels above the anchor stay fixed. Preserve the signed atlas width when compensating for mirrored trunks.
 - `wind.gdshader` bends low vegetation and crops with a passing gust.

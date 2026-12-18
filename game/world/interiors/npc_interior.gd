@@ -3,6 +3,7 @@ extends Node2D
 
 ## One furnished room with its own local navigation domain, kept alive while offscreen. A home
 ## lists its residents; a public room (the schoolhouse) has none and offers named seats instead.
+var lighting: InteriorLighting
 var layout: Dictionary
 var floor_area: Rect2i
 var bed_center: Vector2
@@ -37,8 +38,9 @@ func _ready() -> void:
 		Vector2(256, 200), Vector2(-256, 200)])
 	backdrop.color = Color(0.045, 0.035, 0.03)
 	backdrop.z_index = -20
+	backdrop.light_mask = 0
 	add_child(backdrop)
-	InteriorArt.new().build(self, layout, job)
+	lighting = InteriorArt.new().build(self, layout, job)
 	var bounds := Rect2(Vector2(floor_area.position) * 8, Vector2(floor_area.size) * 8)
 	RegionArt.barrier(self, Vector2(bounds.get_center().x, bounds.position.y - 8), Vector2(bounds.size.x + 16, 16))
 	RegionArt.barrier(self, Vector2(bounds.position.x - 4, bounds.get_center().y), Vector2(8, bounds.size.y + 32))
