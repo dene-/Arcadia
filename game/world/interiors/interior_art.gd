@@ -37,6 +37,7 @@ func build(room: Node2D, plan: Dictionary, job: String) -> InteriorLighting:
 	_plan = plan
 	_bounds = Rect2i(plan.floor.position * 8, plan.floor.size * 8)
 	name = "InteriorArt"
+	material = _art.detail
 	z_index = -6
 	room.add_child(self)
 	var lighting := InteriorLighting.new()
@@ -108,6 +109,7 @@ func _sprite(parent: Node2D, region: Rect2i, point: Vector2) -> Sprite2D:
 	var sprite := Sprite2D.new()
 	sprite.centered = false
 	sprite.texture = ATLAS
+	sprite.material = _art.detail
 	sprite.region_enabled = true
 	sprite.region_rect = region
 	sprite.position = point

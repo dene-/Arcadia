@@ -175,6 +175,8 @@ func _set_inventory_open(open: bool) -> void:
 		var dialog_manager := get_node_or_null("/root/DialogManager")
 		if dialog_manager != null and dialog_manager.call("is_dialog_open"):
 			return
+	if panel.visible != open:
+		get_tree().call_group(&"audio_mix", &"ui", "bag", -11.0 if open else -16.0)
 	panel.visible = open
 	if open:
 		add_to_group("blocking_player_input")
@@ -189,6 +191,7 @@ func _on_slot_selected(slot_index: int) -> void:
 	if _inventory == null or slot_index >= _inventory.get_slot_capacity():
 		return
 
+	get_tree().call_group(&"audio_mix", &"ui", "select")
 	_selected_slot = slot_index
 	_rebuild_slots()
 
@@ -201,14 +204,20 @@ func _on_slot_context_requested(slot_index: int, screen_position: Vector2) -> vo
 	context_menu.set_item_disabled(context_menu.get_item_index(CONTEXT_USE_ID), item == null or not item.usable)
 	context_menu.position = Vector2i(screen_position)
 	context_menu.popup()
+	get_tree().call_group(&"audio_mix", &"ui", "page")
 
 func _on_item_dragged(from_slot: int, to_slot: int) -> void:
 	if _inventory == null:
 		return
 
+	var occupied := _inventory.get_used_slot_count()
 	if _inventory.merge_or_swap_slots(from_slot, to_slot):
+		var cue := "merge" if occupied > _inventory.get_used_slot_count() else "drop"
+		get_tree().call_group(&"audio_mix", &"ui", cue)
 		_selected_slot = to_slot
 		_rebuild_slots()
+	else:
+		get_tree().call_group(&"audio_mix", &"ui", "reject")
 
 func _on_context_menu_id_pressed(id: int) -> void:
 	if _context_slot < 0:
@@ -228,6 +237,7 @@ func _on_context_menu_id_pressed(id: int) -> void:
 	_context_slot = -1
 
 func _on_slot_mouse_entered(slot_index: int) -> void:
+	get_tree().call_group(&"audio_mix", &"ui", "tick", -21.0)
 	if _inventory == null or slot_index >= _inventory.get_slot_capacity():
 		return
 

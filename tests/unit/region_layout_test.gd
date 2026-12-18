@@ -185,3 +185,19 @@ func test_ground_details_repeat_and_keep_plants_off_water_fields_and_roads() -> 
 	assert_true(kinds.has(RegionTerrain.Detail.RUSH) and kinds.has(RegionTerrain.Detail.STRAW))
 	first.free()
 	second.free()
+
+func test_market_row_stands_on_cobbles_and_faces_the_shoppers() -> void:
+	var layout := RegionLayout.new()
+	layout.generate(274415)
+	var market: Vector2 = RegionLayout.TOWN_PLACES.market
+	var last: Vector2
+	for index: int in RegionTown.STALL_OFFSETS.size():
+		var foot: Vector2 = market + RegionTown.STALL_OFFSETS[index]
+		if index > 0:
+			assert_true(foot.x - last.x >= 32 and foot.x - last.x <= 38)
+		last = foot
+		assert_true(foot.y < market.y)
+		for y: int in range(-9, 1):
+			for x: int in range(-13, 14):
+				var tile := Vector2i(((foot + Vector2(x, y)) / 8.0).floor())
+				assert_true(tile in layout.stone, "Market counter off the cobbles at %s" % tile)

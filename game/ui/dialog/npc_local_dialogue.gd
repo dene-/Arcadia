@@ -4,6 +4,20 @@ extends RefCounted
 ## Topics are chosen from the speaker's own circumstances. Keep only the fingerprints
 ## of delivered lines, so cancelled replies never change what someone remembers saying.
 const HISTORY: int = 20
+const STALL_TIPS: Dictionary = {
+	"radishes": "I eat the little radishes whole, with a dab of butter.",
+	"river trout": "I tuck a sprig of dill inside the trout before I grill it.",
+	"oat rolls": "Split an oat roll while it's warm and let the butter soak in.",
+	"berries": "Keep the berries on top of your basket. They bruise so easily.",
+	"perch": "I save the perch heads for broth.",
+	"honey cakes": "A little burnt honey at the edges makes the best cakes.",
+	"apples": "I keep the tart apples for pies.",
+	"smoked trout": "Flake a little smoked trout over hot potatoes. That's my supper.",
+	"rye loaves": "Give the rye a day. It slices thinner tomorrow.",
+	"turnips": "Don't throw the turnip greens away. I stir them into soup.",
+	"salt fish": "I soak salt fish overnight and change the water at dawn.",
+	"flatbread": "A moment on a hot stone softens the flatbread right up.",
+}
 const TRADES: Dictionary = {
 	"blacksmith": ["Mind the filings on the step.", "Listen to the ring. A cracked bar sounds quite dead.", "A hinge takes longer than you'd think."],
 	"jeweller": ["Hold a stone against the sky to see its flaws.", "I keep a cloth below the bench to catch the silver.", "Fine chains are hard on the eyes."],
@@ -116,6 +130,95 @@ static func _news(world: NpcWorldSave, id: String) -> Array:
 			"Ask around the square. I've no news today.", "I haven't heard anything I'd pass on."]
 	return result
 
+static func _climate(world: NpcWorldSave, request: Dictionary) -> Dictionary:
+	var context: Dictionary = request.get("context", {})
+	if context.has("climate"):
+		return context.climate
+	var sky: Dictionary = world.life.climate_at(world.region_seed, world.life.minute)
+	return {"season": sky.season, "day": sky.day}
+
+static func _weather_lines(view: Dictionary, job: String) -> Array:
+	var lines: Array = TownClimate.lines(view)
+	var weather: String = view.get("weather", view.get("sound", ""))
+	if weather in ["rain", "downpour"]:
+		match job:
+			"farmer", "farmhand":
+				lines.append("A little rain helps. Too much washes the seed away.")
+			"miller", "baker":
+				lines.append("One leak in the roof and the flour's ruined.")
+			"dyer", "weaver", "tailor":
+				lines.append("How am I to dry cloth in this rain?")
+	elif weather in ["fog", "blizzard"] and job == "guard":
+		lines.append("I have to get close to make out a face.")
+	elif weather == "heatwave" and job in ["blacksmith", "baker", "cooker"]:
+		lines.append("Imagine standing by a fire in this heat.")
+	elif weather == "snow" and job == "child":
+		lines.append("Do you think it'll stick enough to make a snowball?")
+	return lines
+
+static func _season_lines(view: Dictionary, job: String, fixed: bool = false) -> Array:
+	var index: int = TownClimate.SEASONS.find(view.season)
+	var lines: Array = [
+		["Spring mud takes a boot clean off.", "I like the first green of spring."],
+		["I love these long summer evenings.", "In summer I do my errands early."],
+		["Autumn's the time to lay in wood.", "I like the copper leaves in autumn."],
+		["Winter days are over in a blink.", "A warm hearth is worth a lot in winter."]
+	][index].duplicate()
+	var trades: Dictionary = {
+		"farmer": ["Time to sow.", "I watch for dry soil.", "Time to bring the crop in.",
+			"Winter gives me time to mend tools."],
+		"guard": ["Mud makes for a slow round.", "Long days make the watch easier.",
+			"I need a lamp earlier now.", "I keep moving to warm my toes."],
+		"child": ["I like hunting for shoots.", "More daylight to play in!",
+			"I like to crunch the leaves.", "I wish I had a sled."]
+	}
+	if trades.has(job):
+		lines.append(trades[job][index])
+	if view.day == TownClimate.DAYS_PER_SEASON and not fixed:
+		lines.append("Tomorrow's the first day of %s." % TownClimate.SEASONS[(index + 1) % 4])
+	return lines
+
+## Brief handover after the ledger has accepted payment.
+static func handover(world: NpcWorldSave, id: String, product: String) -> String:
+	var offers: Array = ["Your %s. Thank you!" % product, "Fresh from the stall. Enjoy!",
+		"Here you go. Mind the wrapping.", "Enjoy the %s!" % product]
+	if product in ["oat rolls", "honey cakes", "rye loaves", "flatbread"]:
+		offers.append("Wrap it in a cloth for the walk.")
+	elif product in ["river trout", "perch"]:
+		offers.append("Cook it while it's fresh.")
+	else:
+		offers.append("Pack it on top. There you are.")
+	return world.life.dialogue.pick(id, {"market": offers}, int(world.life.minute)).line
+
+## Only a participant gets to name the other party or quote a completed sale.
+static func _market_lines(info: Dictionary, season: String, price: int) -> Array:
+	var lines: Array = []
+	if info.has("receipt"):
+		var sale: Dictionary = info.receipt
+		var first: String = String(sale.other).get_slice(" ", 0)
+		if sale.bought:
+			lines.append("I bought %s from %s today." % [sale.product, first])
+			lines.append("I spent %d coins on %s for the house." % [sale.coins, sale.product])
+		else:
+			lines.append("%s bought %s from me today." % [first, sale.product])
+			lines.append("I sold %d portions of %s for %d coins." % [
+				sale.portions, sale.product, sale.coins])
+	if info.get("role") == "seller":
+		if not info.in_stock:
+			lines.append("I'm out of %s." % info.product)
+		elif info.serving:
+			lines.append("I've got %s today. %d coins a portion." % [info.product, price])
+			if STALL_TIPS.has(info.product):
+				lines.append(STALL_TIPS[info.product])
+		else:
+			lines.append("I'm due at the %s stall." % info.product)
+	elif info.get("role") == "buyer":
+		lines.append("I'm after %s for the household." % info.product)
+		lines.append("I hope there's enough %s left." % info.product)
+	elif info.has("specialty"):
+		lines.append("I usually sell %s in %s." % [info.specialty, season])
+	return lines
+
 static func _subjects(world: NpcWorldSave, id: String, request: Dictionary) -> Dictionary:
 	var person: Dictionary = world.population.people.get(id, {})
 	var life: TownLifeState = world.life
@@ -126,7 +229,7 @@ static func _subjects(world: NpcWorldSave, id: String, request: Dictionary) -> D
 	var hour: int = int(life.minute / 60.0) % 24
 	var time: String = "morning" if hour < 12 else ("afternoon" if hour < 18 else "evening")
 	var aim: String = life.ambitions.aim(id)
-	var weather: Dictionary = TownClimate.at(world.region_seed, life.minute)
+	var climate: Dictionary = _climate(world, request)
 	var house: String = person.get("household", "")
 	var hungry: bool = world.economy.shortages.has(house)
 	var wary: bool = NpcCompany.wary(tie) or tie.fear > 0.1 or tie.trust < -0.1
@@ -167,12 +270,33 @@ static func _subjects(world: NpcWorldSave, id: String, request: Dictionary) -> D
 			subjects.family.append("%s is my %s." % [kin.name, person.kin[relative]])
 	if subjects.family.is_empty():
 		subjects.family = ["I keep my family affairs to myself.", "Home is a quiet place for me."]
-	subjects.market = ["Food costs %d coins a portion." % world.economy.price("food"),
-		"We're short of food at home." if hungry else "We try to keep a little food in reserve.",
-		"There's no food left at market." if world.economy.stock.get("food", 0) <= 0 else "You can get food at the market."]
+	var business: Dictionary = request.get("context", {}).get("market", {})
+	var price: int = world.economy.price("food")
+	subjects.market = _market_lines(business, climate.season, price)
+	if subjects.market.is_empty():
+		subjects.market = ["Food costs %d coins a portion." % price,
+			"We're short of food at home." if hungry else "We try to keep a little food in reserve."]
+		if world.economy.stock.get("food", 0) <= 0:
+			subjects.market.append("There's no food left at market.")
+		else:
+			var goods: Array = preload("res://game/world/life/town_market.gd").GOODS[climate.season]
+			subjects.market.append("In %s I look for %s at the market." % [
+				climate.season, goods[absi(id.hash()) % goods.size()]])
+	if business.get("role") == "seller":
+		subjects.work = subjects.market.duplicate()
+		subjects.plans.append("I'll pack up the stall at four.")
+	elif business.get("role") == "buyer":
+		subjects.plans = ["I'm picking up %s for home." % business.product]
 	if world.economy.cold_homes.has(house):
 		subjects.market.append("We couldn't get firewood. I hope the night stays mild.")
-	subjects.weather = TownClimate.lines(weather)
+	subjects.weather = _weather_lines(climate, job)
+	subjects.season = _season_lines(climate, job, world.life.debug_season >= 0)
+	if business.has("specialty"):
+		subjects.season.append("This is the season for %s at my stall." % business.specialty)
+	if activity == "indoors":
+		subjects.weather.append("I'm waiting for a break before I head back out.")
+	if world.economy.cold_homes.has(house) and climate.season == "winter":
+		subjects.season.append("Winter's hard on us. We couldn't get firewood.")
 	subjects.news = _news(world, id)
 	subjects.trust = ["I'd prefer a little distance.", "I haven't forgotten how you treated me."] if wary else (
 		["I trust you, Den.", "You've been good to me.", "I'm glad we're friends."] if friendly else
@@ -198,6 +322,11 @@ static func _subjects(world: NpcWorldSave, id: String, request: Dictionary) -> D
 		subjects.hello.append_array(["Have you been down to the bridge?", "Any news from the square?"])
 	else:
 		subjects.hello.append_array(["Stay a while, there's time.", "I'd welcome a little company."])
+	if business.get("serving", false):
+		subjects.hello = ["Good %s, Den. Have a look." % time, "How's the market treating you?"]
+		subjects.hello.append_array(subjects.market)
+	elif business.get("role") == "buyer":
+		subjects.hello.append_array(subjects.market)
 	if wary:
 		subjects.hello = ["What do you want?", "That's close enough.", "Say your piece.", "I'm listening. Briefly."]
 	elif friendly:
@@ -225,8 +354,11 @@ static func chat(world: NpcWorldSave, request: Dictionary, body: Dictionary) -> 
 				if NpcCompany.wary(tie):
 					options.trust = subjects.trust
 				else:
-					for key: String in ["mood", "work", "weather", "plans"]:
+					for key: String in ["mood", "work", "season", "plans"]:
 						options[key] = subjects[key]
+					var view: Dictionary = _climate(world, request)
+					if view.has("weather") or view.has("sound"):
+						options.weather = subjects.weather
 					if not world.life.rumors.get_known(id, world.life.minute).is_empty():
 						options.news = subjects.news
 		"road":
@@ -245,7 +377,7 @@ static func chat(world: NpcWorldSave, request: Dictionary, body: Dictionary) -> 
 			var life: TownLifeState = world.life
 			var tomorrow: int = life.day() + 1
 			var job: String = world.population.people.get(id, {}).get("job", "")
-			var forecast: Dictionary = TownClimate.at(world.region_seed, tomorrow * 1440.0 + 1035)
+			var forecast: Dictionary = life.climate_at(world.region_seed, tomorrow * 1440.0 + 1035)
 			if life.bonds.appointment(id, tomorrow) == "player":
 				options.plans = ["We've agreed already. The square at 17:15 tomorrow."]
 			elif job in ["", "cooker", "guard", "child"] or NpcCompany.wary(tie) or forecast.wet \
@@ -315,14 +447,14 @@ static func chat(world: NpcWorldSave, request: Dictionary, body: Dictionary) -> 
 					"Is that about the market?", "You've lost me. Start at the beginning?"]
 	# Follow-ups stay on subject first, then move toward a related question once
 	# the speaker has exhausted the things they can say about the original subject.
-	if options.has(topic) and topic in ["work", "weather", "mood", "plans", "market", "news", "family"]:
+	if options.has(topic) and topic in ["work", "weather", "season", "mood", "plans", "market", "news", "family"]:
 		var exhausted: bool = true
 		for candidate: String in options[topic]:
 			if not history.any(func(previous: Dictionary) -> bool: return int(previous.line) == candidate.hash()):
 				exhausted = false
 				break
 		if exhausted:
-			var links: Dictionary = {"work": "plans", "weather": "mood", "mood": "plans",
+			var links: Dictionary = {"work": "plans", "weather": "season", "season": "work", "mood": "plans",
 				"plans": "work", "market": "work", "news": "market", "family": "mood"}
 			var related: String = links[topic]
 			options[related] = subjects[related]
@@ -357,8 +489,16 @@ static func choices(world: NpcWorldSave, id: String, topic: String, line: String
 			replies.comfort = "I'll stay with you."
 	if topic in ["insult", "threat"] or tie.trust < 0:
 		replies.apology = "I'm sorry. That was wrong."
-	if topic in ["work", "plans", "market", "news", "family", "mood", "weather"]:
+	if topic in ["work", "plans", "market", "news", "family", "mood", "weather", "season"]:
 		replies[topic] = "Tell me more."
+	if topic != "market" and not replies.has("market"):
+		var place: String = world.life.planned_place(id)
+		if place.begins_with("stall:"):
+			replies.market = "How's business at your stall?"
+		elif place.begins_with("counter:"):
+			replies.market = "What are you shopping for?"
+	if topic == "weather":
+		replies.season = "How's this season treating you?"
 	if topic in ["mood", "family", "news"]:
 		replies.kindness = "I'm glad you told me."
 	if not world.life.rumors.get_known(id, world.life.minute).is_empty() and topic != "news":
@@ -385,9 +525,11 @@ static func choices(world: NpcWorldSave, id: String, topic: String, line: String
 	if not replies.has("family") and not person.get("kin", {}).is_empty():
 		replies.family = "How's the family?"
 	if not replies.has("market"):
-		replies.market = "What does food cost now?"
+		replies.market = "How are things at the market?"
 	if not replies.has("weather"):
 		replies.weather = "What do you make of this weather?"
+	if not replies.has("season"):
+		replies.season = "How's this season treating you?"
 	if role not in ["guard", "cooker", "child", ""] and not replies.has("arrange"):
 		replies.arrange = "Meet in the square tomorrow?"
 	if not replies.has("kindness"):
@@ -426,8 +568,18 @@ static func say(world: NpcWorldSave, request: Dictionary) -> String:
 		var mood: String = world.life.bonds.status(id, other)
 		var job: String = world.population.people.get(id, {}).get("job", "villager")
 		lines = _trade(job).duplicate()
+		var climate: Dictionary = _climate(world, request)
+		lines.append_array(_season_lines(climate, job, world.life.debug_season >= 0))
+		if climate.has("weather") or climate.has("sound"):
+			lines.append_array(_weather_lines(climate, job))
 		lines.append_array(["How are things at home?", "Good to see you, %s." % first,
 			"Any word from the market?", "Are you heading home soon?"])
+		var business: Dictionary = request.get("context", {}).get("market", {})
+		var trading: Array = _market_lines(business, climate.season, world.economy.price("food"))
+		if business.get("serving", false) or business.get("role") == "buyer":
+			lines = trading
+		else:
+			lines.append_array(trading)
 		if mood == "strained":
 			lines = ["Can we put yesterday behind us?", "I wish we'd parted on better terms."]
 		elif mood == "courting":

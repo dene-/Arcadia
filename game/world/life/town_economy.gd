@@ -79,12 +79,26 @@ func _buy(house: String, good: String, wanted: int, reason: String) -> int:
 	_entry(reason, house, -units * cost)
 	return units
 
-func provision(house: String) -> int:
+func provision(house: String, sale: Dictionary = {}) -> int:
+	if not sale.is_empty() and (not accounts.has(sale.vendor_house) or sale.vendor_house == house):
+		return 0
 	var missing: int = int(shortages.get(house, 0))
 	var amount: int = _buy(house, "food", missing + maxi(0, 4 - int(pantry.get(house, 0))), "provisions")
 	if amount <= 0:
 		return 0
 	_store_food(house, amount)
+	if not sale.is_empty():
+		# The seller keeps one coin from the proceeds. No money is created.
+		var entry: Dictionary = ledger.back()
+		sale.portions = amount
+		sale.coins = entry.coins
+		entry.merge({"buyer": sale.buyer, "seller": sale.seller, "product": sale.product,
+			"portions": amount})
+		entry.day = sale.day
+		treasury -= 1
+		accounts[sale.vendor_house] += 1
+		_entry("stall_fee", sale.vendor_house, 1)
+		ledger.back().day = sale.day
 	return amount
 
 func _store_food(house: String, amount: int) -> void:
@@ -241,6 +255,13 @@ func from_data(data: Variant) -> bool:
 			or not NpcMemory.is_integer(entry.get("coins")) or not entry.get("kind") is String \
 			or not entry.get("household") is String:
 			return false
+		if entry.has("product") or entry.has("buyer") or entry.has("seller"):
+			if entry.kind != "provisions" or entry.coins >= 0 or entry.day < 0 \
+					or not NpcMemory.is_integer(entry.get("portions")) or entry.portions <= 0:
+				return false
+			for key: String in ["buyer", "seller", "product"]:
+				if not entry.get(key) is String or entry[key].is_empty() or entry[key].length() > 80:
+					return false
 	for field: String in ["unwell", "cold_homes"]:
 		var records: Variant = data.get(field, {})
 		if not records is Dictionary or records.size() > 512:

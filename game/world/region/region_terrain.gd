@@ -21,7 +21,11 @@ const MASKS: Array[int] = [
 	16, 24, 56, 48, 190, 248, 440, 187, 216, 504, 506, 432,
 ]
 
-func build(parent: Node2D, layout: RegionLayout) -> void:
+var _vegetation: ShaderMaterial
+
+func build(parent: Node2D, layout: RegionLayout, vegetation: ShaderMaterial = null,
+		masonry: ShaderMaterial = null) -> void:
+	_vegetation = vegetation
 	var tiles := TileSet.new()
 	tiles.tile_size = Vector2i(8, 8)
 	var atlas := TileSetAtlasSource.new()
@@ -50,7 +54,9 @@ func build(parent: Node2D, layout: RegionLayout) -> void:
 			for x: int in range(field.position.x, field.end.x):
 				soil[Vector2i(x, y)] = true
 	_surface(paths, dirt, 0)
-	_surface(_layer(parent, tiles, "Cobbles", -10), paved, 5)
+	var cobbles := _layer(parent, tiles, "Cobbles", -10)
+	cobbles.material = masonry
+	_surface(cobbles, paved, 5)
 	_surface(paths, soil, 10)
 	_build_swamp(parent, layout)
 	_build_river(parent, layout)
@@ -139,6 +145,8 @@ func _touches_path(cell: Vector2i, layout: RegionLayout, paved: Dictionary[Vecto
 
 func _layer(parent: Node2D, tiles: TileSet, label: String, depth: int) -> TileMapLayer:
 	var layer := TileMapLayer.new()
+	if label != "Cobbles":
+		layer.material = _vegetation
 	layer.name = label
 	layer.tile_set = tiles
 	layer.z_index = depth

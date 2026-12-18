@@ -73,6 +73,8 @@ func _find_closest_interactable() -> Node:
 	return best_target
 
 func _set_prompt_target(target: Node) -> void:
+	if target != null and target != _current_target:
+		get_tree().call_group(&"audio_mix", &"ui", "tick", -23.0)
 	_current_target = target
 	if _current_target == null:
 		prompt_label.text = ""

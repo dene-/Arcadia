@@ -78,6 +78,7 @@ func _get_drag_data(at_position: Vector2) -> Variant:
 	if item == null or count <= 0:
 		return null
 	slot_selected.emit(slot_index)
+	get_tree().call_group(&"audio_mix", &"ui", "cloth")
 	var preview := _create_drag_preview(at_position)
 	set_drag_preview(preview)
 	return {

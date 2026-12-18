@@ -27,8 +27,8 @@ static func observe(observer: BaseNpc, victim: BaseActor, attacker: BaseActor,
 				_recognized_name(observer, victim), "die" if fatal else "get hurt"]
 		event.player_involved = victim.is_in_group("players") \
 			or (sees_attacker and attacker.is_in_group("players"))
-	elif observer.npc_data.hearing_radius > 0.0 and observer.global_position.distance_to(
-			victim.global_position) <= observer.npc_data.hearing_radius:
+	elif hearing_range(observer) > 0.0 and observer.global_position.distance_to(
+			victim.global_position) <= hearing_range(observer):
 		event.sense = "hearing"
 		event.text = "I heard sounds of fighting nearby, but could not see what happened."
 	else:
@@ -55,6 +55,24 @@ static func _recognized_name(observer: BaseNpc, target: BaseActor) -> String:
 		return target.get_npc_profile().profile_name
 	return target.get_perceived_name()
 
+static func sight_range(observer: BaseNpc) -> float:
+	var radius: float = observer.npc_data.vision_radius
+	if observer.world_space != &"outdoors":
+		return radius
+	match observer.local_climate.get("weather", ""):
+		"fog", "blizzard":
+			return radius * 0.45
+		"downpour":
+			return radius * 0.7
+	return radius
+
+static func hearing_range(observer: BaseNpc) -> float:
+	var radius: float = observer.npc_data.hearing_radius
+	if observer.world_space == &"outdoors" and observer.local_climate.get(
+			"weather", "") in ["downpour", "blizzard"]:
+		return radius * 0.6
+	return radius
+
 static func can_see(observer: BaseNpc, target: BaseActor) -> bool:
 	if observer.world_space != target.world_space or observer.is_sleeping():
 		return false
@@ -67,8 +85,8 @@ static func can_see_point(observer: BaseNpc, space: StringName, point: Vector2,
 	if observer.health <= 0 or observer.is_sleeping() or not observer.npc_data.perception_enabled \
 		or observer.world_space != space:
 		return false
-	if observer.npc_data.vision_radius <= 0.0 or observer.global_position.distance_to(
-			point) > observer.npc_data.vision_radius:
+	var radius: float = sight_range(observer)
+	if radius <= 0.0 or observer.global_position.distance_to(point) > radius:
 		return false
 	var offset := Vector2(0.0, -4.0)
 	var ray := PhysicsRayQueryParameters2D.create(observer.global_position + offset,

@@ -11,7 +11,7 @@ const FENCE_BOTTOM: int = 50
 const FENCE_LEFT: int = -46
 const FENCE_RIGHT: int = 56
 const WELL := Vector2(40, 42)
-const STALL_OFFSETS: Array[Vector2] = [Vector2(-38, 18), Vector2(-4, 18), Vector2(52, 8)]
+const STALL_OFFSETS: Array[Vector2] = [Vector2(-18, -16), Vector2(14, -17), Vector2(46, -15)]
 ## Cemetery enclosure and the opening onto the burial lane.
 const CEMETERY := Rect2i(-38, 28, 24, 22)
 const CEMETERY_GATE: Array[int] = [44, 45, 46]
@@ -204,7 +204,7 @@ func _tavern(parent: Node2D) -> void:
 	for home: Dictionary in RegionLayout.HOMES:
 		if home.job != "cooker":
 			continue
-		var table: Vector2 = Vector2(home.cell * 8) + Vector2(-40, 26)
+		var table: Vector2 = Vector2(home.cell * 8) + Vector2(-35, 26)
 		art.prop(parent, "desk", table)
 		art.prop(parent, "chair", table + Vector2(-12, 0))
 		art.prop(parent, "chair", table + Vector2(12, 0), true)
@@ -215,22 +215,29 @@ func _workplace(parent: Node2D, job: String, foot: Vector2) -> void:
 	for item: Array in YARDS.get(job, []):
 		art.prop(parent, item[0], foot + item[1])
 
-# Leave the high street open between the market stalls and the inn.
+# Counters face the high street. Leave the well approach and south lane open.
 func _square(parent: Node2D) -> void:
 	art.prop(parent, "well", WELL)
 	art.cover(parent, "flower_purple", Vector2(54, 46))
-	art.cover(parent, "flowers", Vector2(16, 50))
+	art.cover(parent, "flowers", Vector2(66, 54))
 	var market: Vector2 = RegionLayout.TOWN_PLACES.market
+	var atlas: Image = RegionArt.REKALA.get_image()
 	for index: int in STALL_OFFSETS.size():
 		var foot := market + STALL_OFFSETS[index]
-		var stall := art.village(parent, Rect2i(index * 32, 216, 32, 32), foot, Vector2(26, 9))
+		var stall := art.village(parent, Rect2i(index * 32, 216, 32, 32), foot)
+		stall.name = "MarketStall%d" % index
+		var display := preload("res://game/world/region/market_display.gd").new()
+		display.setup(stall, index, atlas)
+		RegionArt.barrier(stall, Vector2(0, -4.5), Vector2(26, 9))
+		if art.atmosphere != null:
+			art.atmosphere.cast(stall, Vector2(26, 9))
 		if index != 1 and art.atmosphere != null:
 			# A hanging oil lamp just below the awning.
-			art.village(stall, Rect2i(132, 220, 8, 8), Vector2(-12, -12))
-			art.atmosphere.lamp(foot + Vector2(-12, -16), 35.0)
-	art.prop(parent, "crate", market + Vector2(-55, 29))
-	art.prop(parent, "bucket", market + Vector2(-20, 23))
-	art.prop(parent, "milk_can", market + Vector2(30, 20))
+			art.village(stall, Rect2i(132, 220, 8, 8), Vector2(-12, -17))
+			art.atmosphere.lamp(foot + Vector2(-12, -21), 35.0)
+	art.prop(parent, "crate", market + Vector2(-35, -11))
+	art.prop(parent, "bucket", market + Vector2(-27, -10))
+	art.prop(parent, "milk_can", market + Vector2(53, -10))
 
 func _gardens(parent: Node2D) -> void:
 	var crops := TileMapLayer.new()
@@ -356,7 +363,7 @@ func _yards(parent: Node2D) -> void:
 		art.village(parent, Rect2i(408, 232, 16, 16), foot, Vector2(11, 6))
 	for foot: Vector2 in [Vector2(-264, -193), Vector2(138, -161), Vector2(-65, 330),
 			Vector2(-103, 70), Vector2(286, 204)]:
-		art.village(parent, Rect2i(424, 232, 24, 16), foot, Vector2(22, 6))
+		art.firewood(parent, foot)
 
 # Rails mark individual holdings. Short runs at the approaches give way to hedges
 # and woodland instead of enclosing the whole village in a single regular boundary.

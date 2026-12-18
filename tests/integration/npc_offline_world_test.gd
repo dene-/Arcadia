@@ -133,8 +133,82 @@ func _run() -> void:
 	manager.close_dialog()
 	policy.use_models = false
 	policy.transport_factory = Callable()
+	if OS.is_debug_build():
+		_check_debug_climate(sim.life, smith)
+		await _check_market(sim)
 	await sim.teardown()
 	for failure: String in failures:
 		push_error(failure)
 	print("NPC offline world ", "PASS" if failures.is_empty() else "FAIL")
 	quit(0 if failures.is_empty() else 1)
+
+func _check_debug_climate(town: TownLife, smith: BaseNpc) -> void:
+	var menu: CanvasLayer = town.get_node("ClimateDebug")
+	var life: TownLifeState = town.save_game.life
+	var minute: float = life.minute
+	var original: Dictionary = town._climate
+	var key := InputEventKey.new()
+	key.keycode = KEY_F3
+	key.pressed = true
+	root.push_input(key, true)
+	_check(menu.visible, "F3 did not open the weather controls")
+	menu._seasons[3].pressed.emit()
+	menu._weather[TownClimate.WEATHER.find("blizzard")].pressed.emit()
+	_check(town._climate.weather == "blizzard" and town._climate.season == "winter",
+		"Debug controls did not change the climate")
+	_check(smith.local_climate == town._climate, "Resident kept the old climate")
+	_check(town._atmosphere._season == 3 and town._atmosphere._weather == "blizzard",
+		"Rendering disagreed with the active front")
+	_check(life.minute == minute and not life.to_data().has("debug_season")
+		and not life.to_data().has("debug_weather"), "Debug preview changed the saved calendar")
+	menu._weather[TownClimate.WEATHER.find("blizzard")].pressed.emit()
+	_check(life.debug_weather.is_empty() and life.debug_season == 3, "Independent reset failed")
+	menu._reset()
+	_check(town._climate == original and smith.local_climate == original, "Reset kept an override")
+	root.push_input(key, true)
+	_check(not menu.visible, "F3 did not close the weather controls")
+
+func _check_market(sim: Simulation) -> void:
+	var town: TownLife = sim.life
+	var save: NpcWorldSave = sim.save_game()
+	town.set_debug_climate(0, "clear")
+	var sale: Dictionary = {}
+	for second: int in 65:
+		await sim.advance(1.0)
+		for entry: Dictionary in save.economy.ledger:
+			if entry.has("product"):
+				sale = entry
+				break
+		if not sale.is_empty():
+			break
+	_check(not sale.is_empty(), "No household reached a staffed counter")
+	if sale.is_empty():
+		return
+	var buyer: Dictionary = town.market.context(sale.buyer)
+	var seller: Dictionary = town.market.context(sale.seller)
+	_check(buyer.receipt.bought and not seller.receipt.bought, "Reversed sale information")
+	_check(buyer.receipt.product == sale.product and seller.receipt.coins == -sale.coins,
+		"Receipt disagreed with the ledger")
+	var reply: Array = NpcLocalDialogue._market_lines(buyer, "spring", save.economy.price("food"))
+	_check(reply.any(func(line: String) -> bool: return line.contains(sale.product)),
+		"Buyer did not remember what they bought")
+	var checkpoint: Dictionary = sim.reload_save()
+	_check(checkpoint.error == OK and checkpoint.before == checkpoint.after, "Sale did not round-trip")
+	await sim.reload_world()
+	town = sim.life
+	_check(town.market.context(sale.buyer).get("receipt") == buyer.receipt,
+		"The buyer forgot the purchase after reloading")
+	_check(town.market.context(sale.seller).get("receipt") == seller.receipt,
+		"The merchant forgot the sale after reloading")
+	var index: int = town.market.SELLERS.find(sale.seller)
+	town.set_debug_climate(3, "clear")
+	_check(town.market.context(sale.seller).specialty != sale.product,
+		"Winter kept the spring menu")
+	_check(town.market.context(sale.seller).receipt.product == sale.product,
+		"Season change rewrote a completed transaction")
+	town.set_debug_climate(3, "blizzard")
+	_check(not town.market._staffed(index), "Stall stayed open in a blizzard")
+	var remaining: int = save.economy.stock.food
+	await sim.advance(5.0)
+	_check(save.economy.stock.food == remaining, "Closed counter took another payment")
+	print("In-person market sale: ", sale)

@@ -143,6 +143,7 @@ func advance_dialog() -> void:
 		return
 	if _typewriter.is_revealing():
 		_typewriter.reveal_immediately(_dialog_text)
+		get_tree().call_group(&"audio_mix", &"ui", "page", -18.0)
 		_update_next_page_indicator()
 		_update_chat_ui()
 		return
@@ -372,6 +373,8 @@ func _update_typewriter(delta: float) -> void:
 	var was_revealing: bool = _typewriter.is_revealing()
 	_typewriter.update(_dialog_text, delta, _play_speech_sound_for_character)
 	if was_revealing and not _typewriter.is_revealing():
+		if _has_next_page():
+			get_tree().call_group(&"audio_mix", &"ui", "tick", -20.0)
 		_update_next_page_indicator()
 		_update_chat_ui()
 
@@ -438,6 +441,8 @@ func _resolve_dialog_text_async(source: Node, player_message: String, topic: Str
 	return {"response": PLACEHOLDER_DIALOG}
 
 func _apply_dialog_result(result: Dictionary) -> void:
+	if result.get("local_topic", "") == "arrange":
+		get_tree().call_group(&"audio_mix", &"ui", "notice", -14.0)
 	_is_waiting_for_backend = false
 	if result.get("surrender", false) == true and is_instance_valid(_active_source) \
 		and _active_source.is_in_group(&"town_guards"):
@@ -500,6 +505,7 @@ func _send_player_message(player_message: String, topic: String = "") -> void:
 		return
 	if not _choices.is_empty() and topic.is_empty():
 		return
+	get_tree().call_group(&"audio_mix", &"ui", "confirm", -17.0)
 	_clear_chat_ui()
 	_page_index = 0
 	_active_pages.clear()

@@ -11,6 +11,9 @@ var minute: float = 480.0:
 	set(value):
 		minute = value
 		time_changed.emit(minute)
+## Session overrides are deliberately absent from to_data. The clock never jumps.
+var debug_season: int = -1
+var debug_weather: String = ""
 var rumors := TownRumors.new()
 var ambitions := ResidentAmbitions.new()
 var bonds := TownBonds.new()
@@ -21,6 +24,9 @@ var _personalities: Dictionary = {}
 var _next_social_receipt: int = 1
 ## Owner of directed relationships; NpcWorldSave shares one instance with NpcMemoryStore.
 var minds: NpcMindStore = NpcMindStore.new()
+
+func climate_at(seed_value: int, when: float) -> Dictionary:
+	return TownClimate.at(seed_value, when, debug_season, debug_weather)
 
 func personality_for(id: String, seed_value: int) -> Dictionary:
 	if not _personalities.has(id):

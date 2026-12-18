@@ -71,9 +71,32 @@ Wake context includes its cause and expires after five game minutes, 30 real sec
 
 `ResidentAmbitions` tracks actual time spent working, studying, patrolling or getting to know neighbors. After 480 game minutes of practice, the resident can use free time for a twelve-minute outing to complete a milestone. The market, green and square provide different destinations. Finishing a milestone can earn a small premium from the treasury. Preparation survives interruptions and saving. Fixed duties and urgent tasks still take precedence.
 
-Merchants and households share the `TownEconomy` market. Raw harvests settle before processing and baking. Low stock raises prices, and a surplus lowers them. A rotating adult shopper can buy food and put it in the household pantry. Actual arrival triggers the purchase. Settlement uses stored portions first and rotates which family has first access to scarce goods. A trusted neighbor with spare food may give a portion when the two residents meet. The economy models NPC transactions, with no player inventory purchases.
+Merchants and households share the `TownEconomy` market. Raw harvests settle before processing and baking. Low stock raises prices, and a surplus lowers them. A rotating adult shopper can buy food and put it in the household pantry. The shopper buys at a staffed counter. Settlement uses stored portions first and rotates which family has first access to scarce goods. A trusted neighbor with spare food may give a portion when the two residents meet. The economy models NPC transactions, with no player inventory purchases.
 
-A season lasts seven game days. `TownClimate` derives a weather front every four game hours from the map seed and clock. Rain and snow interrupt outdoor leisure and outdoor trades at the next planning decision. Lessons and patrols continue. Cold weather adds scarves, night travelers carry lanterns and outdoor precipitation uses native pixels. In winter families also buy firewood. A household that lacks food or winter fuel may have an ill member the next day. They rest while an available adult can fetch medicine at the market.
+### Market stalls
+
+The farmhand, fisher and baker walk to the produce, fish and bread stalls for work between 07:40 and 16:00. They take separate lunch breaks starting at 11:00, 11:50 and 12:40. The awnings protect trade from ordinary rain and snow. Downpours, blizzards and heatwaves close the stalls. An absent seller leaves the shutter down.
+
+| Season | Produce | Fish | Bread |
+| --- | --- | --- | --- |
+| Spring | Radishes | River trout | Oat rolls |
+| Summer | Berries | Perch | Honey cakes |
+| Autumn | Apples | Smoked trout | Rye loaves |
+| Winter | Turnips | Salt fish | Flatbread |
+
+All three stalls draw from the existing food stock and price per portion. Households take turns shopping when supplies run low. Four game minutes of service require both parties at their respective positions. The seller's household keeps one coin from a completed purchase. The ledger records both parties, product, quantity and payment. Each participant can discuss their most recent sale or purchase that day, even after reloading. The overnight settlement still covers unmet food needs from remaining stock.
+
+### Climate controls
+
+In debug builds, press **F3** during play to open the climate controls. Click any season and weather combination, or use the arrow keys and Enter. Press **F3** or **Esc** to close the panel while keeping the selection. Select a highlighted option again to release just that override. **Reset both** returns to the seeded climate. The clock keeps running. The overrides expire on scene exit and are never saved. NPC actions and conversations still have normal consequences, so use a test save for experiments. Daily firewood accounting follows the actual calendar.
+
+The HUD shows the season alongside the absolute day and time. Spring starts on day 1, summer on day 8, autumn on day 15 and winter on day 22. The cycle repeats every 28 days. `TownClimate` derives four-hour fronts from the map seed and absolute time. Loading a save preserves the weather without storing another clock. Seasonal daylight drives shadows, lamps and window light. Vegetation changes colour, with a persistent frosty palette in winter.
+
+Fog can form before dawn. Summer afternoons can bring heatwaves and winter snow can turn into a blizzard. Rain, downpours, heatwaves and snow prompt residents to reconsider outdoor work and leisure. Lessons and patrols continue. Cold weather adds scarves and night travellers carry lanterns.
+
+Fog and blizzards reduce outdoor sight to 45% of normal range. Downpours reduce it to 70%. Downpours and blizzards also reduce outdoor hearing to 60%. These limits apply before identifying witnesses and recording sightings. Awake residents share their local climate view with dialogue and decisions. Indoors they know the calendar and can hear rain or strong wind, but cannot describe the sky. Ask about weather or the season in offline conversation. Neighbours can also discuss conditions during small talk.
+
+In winter families also buy firewood. A household that lacks food or winter fuel may have an ill member the next day. They rest while an available adult can fetch medicine at the market.
 
 ## Social decisions and knowledge
 

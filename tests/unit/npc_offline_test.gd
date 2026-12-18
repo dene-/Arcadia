@@ -198,3 +198,65 @@ func test_repeated_work_questions_branch_into_related_thoughts() -> void:
 		lines.append(result.response)
 	service.free()
 	local.free()
+
+func test_seasons_wrap_and_front_observations_respect_roofs() -> void:
+	var seen: Dictionary = {}
+	for front: int in 672:
+		var minute: float = front * 240.0
+		var sky: Dictionary = TownClimate.at(SEED, minute)
+		seen[sky.weather] = true
+		assert_eq(sky.weather, TownClimate.at(SEED, minute + 239.0).weather)
+		var room: Dictionary = TownClimate.perceived(sky, false)
+		assert_false(room.has("weather") or room.has("temperature"))
+		assert_eq(room.has("sound"), sky.weather in ["rain", "downpour", "blizzard"])
+		assert_false(TownClimate.perceived(sky, false, false).has("sound"))
+		if sky.weather == "blizzard":
+			assert_eq(sky.season, "winter")
+		if sky.weather == "heatwave":
+			assert_eq(sky.season, "summer")
+			assert_true(sky.shelter and not sky.wet)
+	for kind: String in ["downpour", "fog", "blizzard", "heatwave"]:
+		assert_true(seen.has(kind))
+	assert_eq(TownClimate.at(SEED, 40319).day, 7)
+	assert_eq(TownClimate.at(SEED, 40320).season, "spring")
+	assert_false(TownClimate.at(SEED, 10080 + 360).night)
+	assert_true(TownClimate.at(SEED, 30240 + 360).night)
+
+func test_weather_and_season_followups_use_the_speakers_context_after_reload() -> void:
+	var world: NpcWorldSave = _world()
+	var view: Dictionary = {"season": "winter", "day": 7, "sound": "wind"}
+	var request: Dictionary = {"npc_id": A, "npc": {"profile": {}}, "player": {"message": ""},
+		"context": {"climate": view}, "reply_topic": "weather"}
+	var body: Dictionary = {}
+	NpcLocalDialogue.chat(world, request, body)
+	assert_true(body.response in TownClimate.lines(view))
+	world.life.dialogue.delivered(A, body.response, body.local_topic)
+	var loaded := NpcWorldSave.new()
+	assert_true(loaded.from_data(JSON.parse_string(JSON.stringify(world.to_data()))))
+	var next: Dictionary = {}
+	NpcLocalDialogue.chat(loaded, request, next)
+	assert_true(next.response != body.response)
+	assert_true(next.response in TownClimate.lines(view))
+	request.reply_topic = "season"
+	NpcLocalDialogue.chat(loaded, request, next)
+	assert_eq(next.local_topic, "season")
+	assert_true(next.response in NpcLocalDialogue._season_lines(view, world.population.people[A].job))
+
+func test_summer_heat_changes_outdoor_choices_and_trade_talk() -> void:
+	var town := TownLife.new()
+	town.save_game = _world()
+	town.save_game.life.minute = 7 * 1440.0 + 13 * 60.0
+	var sky: Dictionary = TownClimate.at(SEED, town.save_game.life.minute)
+	assert_eq(sky.weather, "heatwave")
+	town._places.square = {"label": "square", "position": Vector2.ZERO}
+	town._places["home:" + A] = {"label": "home", "space": "home:" + A}
+	var work: Array[Dictionary] = town._options(A, {"kind": "work", "place": "square"})
+	assert_eq(work[0].kind, "indoors")
+	var school: Array[Dictionary] = town._options(A, {"kind": "school", "place": "square"})
+	assert_eq(school[0].kind, "school")
+	var view: Dictionary = TownClimate.perceived(sky, true)
+	var smith: Array = NpcLocalDialogue._weather_lines(view, "blacksmith")
+	assert_true(smith.size() > TownClimate.lines(view).size())
+	var inside: Dictionary = TownClimate.perceived(sky, false)
+	assert_eq(NpcLocalDialogue._weather_lines(inside, "blacksmith"), TownClimate.lines(inside))
+	town.free()

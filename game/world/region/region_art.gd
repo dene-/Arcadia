@@ -102,8 +102,14 @@ const REKALA: Texture2D = preload("res://assets/art/tilesets/towns/rekala.png")
 
 var atmosphere: RegionAtmosphere
 var _textures: Dictionary[String, Texture2D] = {}
+var _firewood: Texture2D
+var detail := ShaderMaterial.new()
+
 var _offsets: Dictionary[String, Vector2] = {}
 var _shadowed: Dictionary[String, bool] = {}
+
+func _init() -> void:
+	detail.shader = preload("res://game/world/region/effects/surface_detail.gdshader")
 
 func available() -> bool:
 	for sheet: String in [PLAINS, SWAMP, TOWN, TOWN_II, FARM, FARM_TILES, SMITH, TAILOR,
@@ -125,6 +131,7 @@ func sprite(parent: Node2D, sheet: String, region: Rect2i, foot: Vector2,
 	var item := Sprite2D.new()
 	item.centered = false
 	item.texture = texture(sheet)
+	item.material = detail
 	item.region_enabled = true
 	item.region_rect = region
 	item.position = foot
@@ -159,6 +166,11 @@ func prop(parent: Node2D, prop_name: String, foot: Vector2, mirrored: bool = fal
 			atmosphere.cast(art, footprint.size)
 		if prop_name in ["tree", "tree_fruit", "willow"]:
 			art.material = atmosphere.canopy
+		elif prop_name.begins_with("pot_"):
+			art.material = atmosphere.plants
+		elif prop_name in ["well", "crate", "bale", "bales", "hay_bale", "trough", "desk",
+				"chair", "log", "log_b", "stump", "boulder", "sign_board", "sawhorse"]:
+			art.material = atmosphere.exposed
 		elif prop_name == "furnace":
 			atmosphere.lamp(foot - Vector2(0, 5), 38.0)
 	else:
@@ -185,6 +197,12 @@ func decoration(parent: Node2D, sheet: String, region: Rect2i, foot: Vector2) ->
 func village(parent: Node2D, region: Rect2i, foot: Vector2, base: Vector2 = Vector2.ZERO) -> Sprite2D:
 	var item := Sprite2D.new()
 	item.texture = REKALA
+	item.material = detail
+	if atmosphere != null:
+		if region.size == Vector2i(96, 72):
+			item.material = atmosphere.buildings
+		elif region.size != Vector2i(48, 24) and region.position != Vector2i(132, 220):
+			item.material = atmosphere.exposed
 	item.region_enabled = true
 	item.region_rect = region
 	item.centered = false
@@ -196,6 +214,50 @@ func village(parent: Node2D, region: Rect2i, foot: Vector2, base: Vector2 = Vect
 		if atmosphere != null:
 			atmosphere.cast(item, base)
 	return item
+
+## The cut faces look south. The exposed bark extends straight north over the footprint.
+func firewood(parent: Node2D, foot: Vector2) -> void:
+	if _firewood == null:
+		var pixels := Image.create_empty(24, 16, false, Image.FORMAT_RGBA8)
+		var palette: Dictionary = {"#": Color("21141a"), "b": Color("47230b"),
+			"s": Color("7a3a0f"), "h": Color("b5622b"), "r": Color("99471d"),
+			"w": Color("e49a52"), "l": Color("ffcd82")}
+		var rows: Array[String] = [
+			".......####..####.......",
+			"......#hssh##hshs#......",
+			"......#hhsb##shhb#......",
+			"....###shsb##shsb###....",
+			"...#sh#shsb##shsb#hs#...",
+			"...#hsb####bb####bsh#...",
+			"...#sb#llww##wllw#bs#...",
+			".###bs#wrhw##whrw#sb###.",
+			".#w#bb#whww##wwrw#bb#w#.",
+			".#h####hwwr##hwwh####h#.",
+			".#s#llw##########wll#s#.",
+			".#h#wrww##llww##whrw#h#.",
+			".#s#wwhw##wrhw##wrww#s#.",
+			".#b#hwwr##wwww##hwwh#b#.",
+			".###b##bb#hwwh#bb##b###.",
+			"....################....",
+		]
+		for y: int in rows.size():
+			for x: int in rows[y].length():
+				var key: String = rows[y][x]
+				if key != ".":
+					pixels.set_pixel(x, y, palette[key])
+		_firewood = ImageTexture.create_from_image(pixels)
+	var stack := Sprite2D.new()
+	stack.texture = _firewood
+	stack.centered = false
+	stack.region_enabled = true
+	stack.region_rect = Rect2(0, 0, 24, 16)
+	stack.offset = Vector2(-12, -16)
+	stack.position = foot
+	parent.add_child(stack)
+	barrier(stack, Vector2(0, -3), Vector2(22, 6))
+	if atmosphere != null:
+		stack.material = atmosphere.exposed
+		atmosphere.cast(stack, Vector2(22, 6))
 
 ## Wooden farm fencing along `cells` (8px terrain cells). Joints, corners and rail ends
 ## follow the neighbouring cells; straight runs share one collision strip each.

@@ -32,6 +32,7 @@ func after_each() -> void:
 # Everything a resident's runtime could hold, including diagnostics that must never leak.
 func _full_facts() -> Dictionary:
 	return {"world_time": "09:00", "world_minute": 540.0, "world_space": "outdoors",
+		"market": {}, "climate": {"season": "spring", "day": 1},
 		"location": "Square", "activity": "work", "interrupted_activity": "", "destination": "Forge",
 		"traveling": false,
 		"sleeping": false, "recently_awakened": false, "wake_reason": "", "alert_phase": "",
@@ -119,3 +120,15 @@ func test_relationship_equals_the_graph_value() -> void:
 	assert_true(mind.relationships.apply_delta("player", {"trust": -0.1}, "receipt:1"))
 	assert_eq(_npc.get_cognitive_context(NpcCognitiveContext.DECISION, ["player"]).relationships.player,
 		mind.relationships.get_relationship("player"))
+
+func test_climate_is_projected_at_the_current_door_side() -> void:
+	_npc.local_climate = {"season": "summer", "day": 2, "weather": "downpour",
+		"temperature": 17, "night": false, "shelter": true}
+	for consumer: StringName in CONSUMERS:
+		_npc.world_space = &"outdoors"
+		var outside: Dictionary = _npc.get_cognitive_context(consumer).climate
+		assert_eq(outside.weather, "downpour")
+		assert_false(outside.has("shelter"))
+		_npc.world_space = &"shop"
+		assert_eq(_npc.get_cognitive_context(consumer).climate,
+			{"season": "summer", "day": 2, "sound": "downpour"})

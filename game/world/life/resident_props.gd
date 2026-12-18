@@ -49,6 +49,9 @@ func _draw() -> void:
 	if task.phase == NpcRoutineTask.PHASE_TRAVEL and task.params.activity in ["provision", "practice"]:
 		_basket(bob)
 		return
+	if task.confirmed_engagement() == &"work" and String(task.params.place).begins_with("stall:"):
+		_box(-4, 1 + bob, 3, 2, LIGHT)
+		return
 	match task.confirmed_engagement():
 		&"school", &"indoors":
 			_book(beat)
